@@ -85,6 +85,40 @@ button,input,textarea{font:inherit}
 .urow{display:flex;gap:10px;align-items:center;padding:6px;border-radius:4px;cursor:pointer}
 .urow:hover{background:var(--hov)}.urow .av{width:34px;height:34px;font-size:14px}
 .mf{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+img.av{object-fit:cover;background:#dfe5ec}
+.menu div[data-go]{cursor:pointer}.menu div[data-go]:hover{background:#eef1f5}
+.page{flex:1;min-width:0;overflow-y:auto;min-height:0}
+.pg{display:flex;gap:12px;align-items:flex-start}
+.pg-l{width:230px;flex:none}.pg-r{flex:1;min-width:0}
+.card{background:var(--card);border-radius:6px;box-shadow:0 1px 0 0 #d7d8db,0 0 0 1px #e3e4e8;padding:16px}
+.bigav{width:100%;aspect-ratio:1;border-radius:6px;overflow:hidden;color:#fff;font-size:80px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.bigav img{width:100%;height:100%;object-fit:cover}
+.pg-l .btn{width:100%;margin-top:10px}
+.sub{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--mu);font-size:12px}
+.sub b{display:block;color:var(--tx);font-size:13px;margin-bottom:2px;font-weight:600}
+.pname{font-size:18px;font-weight:600;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pname span{font-size:12px;font-weight:400;color:var(--mu)}.pname span.on{color:#4bb34b}
+.pstatus{margin:6px 0 12px;overflow-wrap:anywhere}
+.info{border-top:1px solid var(--line);padding-top:10px}
+.info div{display:flex;gap:12px;padding:3px 0}
+.info i{font-style:normal;color:var(--mu);width:140px;flex:none}
+.info span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.lnk{cursor:pointer}.lnk:hover{text-decoration:underline}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.fld label{color:var(--mu);font-size:12px}
+.row2{display:flex;gap:8px;flex-wrap:wrap}
+.tabbar{display:none}
+.menu div.on,.tabbar a.on{font-weight:600}
+@media (max-width:760px){
+ .page{padding:0 8px}
+ .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:4;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+ .tabbar a{flex:1;text-align:center;padding:13px 4px;color:var(--mu);cursor:pointer}
+ .tabbar a.on{color:var(--blue)}
+ body:not(.inchat) .layout{padding-bottom:calc(50px + env(safe-area-inset-bottom,0px))}
+ body.inchat .tabbar{display:none}
+ .pg{flex-direction:column}.pg-l,.pg-r{width:100%}
+ .bigav{max-width:240px;margin:0 auto}.info i{width:105px}
+}
 :focus-visible{outline:2px solid #6b9ad0;outline-offset:1px}
 @media (max-width:760px){
  .menu{display:none}.layout{padding-left:0;padding-right:0;padding-bottom:0}.main{border-radius:0}
@@ -97,7 +131,7 @@ button,input,textarea{font:inherit}
 <body>
 <div id="auth" hidden>
  <div class="box">
-  <h1>Ари Мессенджер</h1><p>Общайтесь с друзьями</p>
+  <h1 data-app></h1><p>Общайтесь с друзьями</p>
   <div class="tabs" id="tabs"><button class="on" data-t="login">Вход</button><button data-t="reg">Регистрация</button></div>
   <form id="fLogin"><input class="inp" id="lEmail" type="email" placeholder="Почта" autocomplete="username" required><input class="inp" id="lPw" type="password" placeholder="Пароль" autocomplete="current-password" required><button class="btn">Войти</button></form>
   <form id="fReg" hidden><input class="inp" id="rName" placeholder="Ваше имя" maxlength="40" autocomplete="name" required><input class="inp" id="rEmail" type="email" placeholder="Почта" autocomplete="email" required><input class="inp" id="rPw" type="password" placeholder="Пароль (от 8 символов)" minlength="8" autocomplete="new-password" required><input class="inp" id="rInv" placeholder="Пригласительное слово" autocomplete="off" hidden><button class="btn" id="rBtn">Зарегистрироваться</button></form>
@@ -107,15 +141,18 @@ button,input,textarea{font:inherit}
 </div>
 
 <div id="app" hidden>
- <div class="top"><div class="in"><span class="logo">Ари Мессенджер</span><span class="sp"></span><span id="meName"></span><a id="logout">Выйти</a></div></div>
+ <div class="top"><div class="in"><span class="logo" data-app></span><span class="sp"></span><span id="meName" class="lnk"></span><a id="logout">Выйти</a></div></div>
  <div class="layout">
-  <nav class="menu"><div class="off">Моя страница</div><div class="off">Новости</div><div class="on">Сообщения <em id="tot"></em></div><div class="off">Друзья</div><div class="off">Сообщества</div></nav>
+  <nav class="menu"><div data-go="me">Моя страница</div><div class="off">Новости</div><div data-go="im">Сообщения <em id="tot"></em></div><div data-go="people">Люди</div><div class="off">Друзья</div><div class="off">Сообщества</div></nav>
   <div class="main" id="main">
    <div class="list"><div class="lh"><input class="inp" id="q" placeholder="Поиск" autocomplete="off"><button class="plus" id="new" title="Новый диалог или беседа" aria-label="Новый диалог или беседа">+</button></div><div class="rows" id="rows"></div></div>
    <div class="chat" id="chat"><div class="empty big">Выберите диалог</div></div>
   </div>
+  <div class="page" id="page" hidden></div>
  </div>
 </div>
+
+<nav class="tabbar"><a data-go="im">Сообщения</a><a data-go="people">Люди</a><a data-go="me">Страница</a></nav>
 
 <div id="modal" hidden><div class="mb">
  <h3>Новое сообщение</h3>
@@ -133,8 +170,9 @@ const $=s=>document.querySelector(s);
 const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null};
+const APP_NAME='Ари Мессенджер';
 const COL=['#7a9cc6','#c68a7a','#8cc07a','#b07ac6','#c6b47a','#7ac6bf','#c67a9d'];
-const av=(n,id)=>`<div class="av" style="background:${COL[id%COL.length]}">${E(((n||'?').trim()[0]||'?').toUpperCase())}</div>`;
+const av=(n,id,v)=>v?`<img class="av" src="/api/avatar/${id}?v=${v}" alt="">`:`<div class="av" style="background:${COL[id%COL.length]}">${E(((n||'?').trim()[0]||'?').toUpperCase())}</div>`;
 const p2=x=>String(x).padStart(2,'0');
 const tm=s=>{const d=new Date(s),n=new Date();return d.toDateString()===n.toDateString()?p2(d.getHours())+':'+p2(d.getMinutes()):p2(d.getDate())+'.'+p2(d.getMonth()+1)};
 
@@ -169,11 +207,11 @@ function renderList(){
   const h=S.chats.filter(c=>!f||title(c).toLowerCase().includes(f)).map(c=>{
     const l=c.last,a=avOf(c);
     const pre=l?(l.user_id===S.me.id?'Вы: ':(c.is_group?E(nameOf(c,l.user_id))+': ':'')):'';
-    return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${av(a.name,a.id)}<div class="rt"><div class="t1"><b>${E(title(c))}</b><i>${l?tm(l.created_at):''}</i></div><div class="t2"><span>${l?pre+E(l.text):'Нет сообщений'}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
+    return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${av(a.name,a.id,a.av)}<div class="rt"><div class="t1"><b>${E(title(c))}</b><i>${l?tm(l.created_at):''}</i></div><div class="t2"><span>${l?pre+E(l.text):'Нет сообщений'}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
   }).join('');
   $('#rows').innerHTML=h||'<div class="empty">Диалогов пока нет. Нажмите «+», чтобы написать другу или создать беседу.</div>';
   const t=S.chats.reduce((a,c)=>a+c.unread,0);
-  $('#tot').textContent=t||'';document.title=(t?'('+t+') ':'')+'Ари Мессенджер';
+  $('#tot').textContent=t||'';document.title=(t?'('+t+') ':'')+APP_NAME;
 }
 async function loadChats(){
   S.chats=await api('/chats');
@@ -183,7 +221,7 @@ async function loadChats(){
 function markRead(c){if(!c.unread)return;c.unread=0;renderList();api('/chats/'+c.id+'/read',{}).catch(()=>{})}
 
 async function openChat(id){
-  S.cur=id;$('#main').classList.add('open');
+  S.cur=id;$('#main').classList.add('open');sync();
   const c=S.chats.find(x=>x.id===id);
   if(!S.msgs[id]){try{S.msgs[id]=await api('/chats/'+id+'/messages')}catch(x){return}}
   if(S.cur!==id)return;
@@ -193,8 +231,8 @@ function renderChat(){
   const c=S.chats.find(x=>x.id===S.cur);
   if(!c){$('#chat').innerHTML='<div class="empty big">Выберите диалог</div>';return}
   const sub=c.is_group?`<span title="${E(c.members.map(m=>m.name).join(', '))}">участников: ${c.members.length}</span>`:'';
-  $('#chat').innerHTML=`<div class="ch"><span class="back" id="bk">‹</span><b>${E(title(c))}</b>${sub}</div><div class="ms" id="ms"></div><form class="snd" id="sf"><textarea id="in" rows="1" placeholder="Напишите сообщение..." aria-label="Сообщение"></textarea><button class="btn">Отправить</button></form>`;
-  $('#bk').onclick=()=>{S.cur=null;$('#main').classList.remove('open');renderChat();renderList()};
+  $('#chat').innerHTML=`<div class="ch"><span class="back" id="bk">‹</span><b${c.is_group?'':` class="lnk" data-uid="${other(c).id}"`}>${E(title(c))}</b>${sub}</div><div class="ms" id="ms"></div><form class="snd" id="sf"><textarea id="in" rows="1" placeholder="Напишите сообщение..." aria-label="Сообщение"></textarea><button class="btn">Отправить</button></form>`;
+  $('#bk').onclick=()=>{S.cur=null;$('#main').classList.remove('open');sync();renderChat();renderList()};
   $('#sf').onsubmit=send;
   $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(e)}};
   drawMsgs(true);
@@ -206,7 +244,7 @@ function drawMsgs(force){
   const arr=S.msgs[c.id]||[];let prev=null;
   el.innerHTML=arr.length?arr.map(m=>{
     const head=!prev||prev.user_id!==m.user_id||new Date(m.created_at)-new Date(prev.created_at)>300000;prev=m;
-    return `<div class="m${head?' h':''}">${head?av(m.name,m.user_id):'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm">${E(m.name)}<small>${tm(m.created_at)}</small></div>`:''}<div class="tx">${E(m.text)}</div></div></div>`;
+    return `<div class="m${head?' h':''}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span><small>${tm(m.created_at)}</small></div>`:''}<div class="tx">${E(m.text)}</div></div></div>`;
   }).join(''):'<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>';
   if(near)el.scrollTop=el.scrollHeight;
 }
@@ -251,7 +289,7 @@ let tmr;
 $('#us').oninput=()=>{clearTimeout(tmr);tmr=setTimeout(async()=>{
   const q=$('#us').value.trim();if(q.length<2)return;
   try{const u=await api('/users?q='+encodeURIComponent(q));
-   $('#ul').innerHTML=u.map(x=>`<div class="urow" data-id="${x.id}" data-n="${E(x.name)}">${av(x.name,x.id)}<span>${E(x.name)}</span></div>`).join('')||'<div class="empty">Никого не нашли</div>'}catch(x){}
+   $('#ul').innerHTML=u.map(x=>`<div class="urow" data-id="${x.id}" data-n="${E(x.name)}">${av(x.name,x.id,x.av)}<span>${E(x.name)}</span></div>`).join('')||'<div class="empty">Никого не нашли</div>'}catch(x){}
 },250)};
 $('#ul').onclick=e=>{const r=e.target.closest('.urow');if(!r)return;picked.set(+r.dataset.id,r.dataset.n);drawPicked()};
 $('#chips').onclick=e=>{const c=e.target.closest('.chip');if(c){picked.delete(+c.dataset.id);drawPicked()}};
@@ -261,11 +299,87 @@ $('#mGo').onclick=async()=>{
   catch(x){alert(x.message);$('#mGo').disabled=false}
 };
 
+/* ---------- страницы людей ---------- */
+const REL=['','Не в отношениях','Есть друг/подруга','Помолвлен(а)','Женат/Замужем','Всё сложно','В активном поиске'];
+function sync(){document.body.classList.toggle('inchat',$('#main').classList.contains('open')&&!$('#main').hidden)}
+function go(v){location.hash=v==='me'?'#/u/'+S.me.id:'#/'+v}
+let rt=0;
+function route(){
+  const h=location.hash.replace(/^#\/?/,'').split('/'),v=h[0]||'im',id=+h[1];
+  const im=!['u','people','edit'].includes(v);
+  const key=im?'im':v==='people'?'people':(v==='edit'||id===S.me.id||!id)?'me':'';
+  document.querySelectorAll('[data-go]').forEach(el=>el.classList.toggle('on',el.dataset.go===key));
+  $('#main').hidden=!im;$('#page').hidden=im;sync();
+  if(im)return;
+  const my=++rt;
+  if(v==='people')showPeople(my);else if(v==='edit')showEdit(my);else showProfile(id||S.me.id,my);
+}
+async function showProfile(id,my){
+  const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  let p;try{p=await api('/profile/'+id)}catch(x){if(my===rt)pg.innerHTML='<div class="card empty">'+E(x.message)+'</div>';return}
+  if(my!==rt)return;
+  const row=(k,v)=>v?`<div><i>${k}</i><span>${E(v)}</span></div>`:'';
+  const bd=p.birthday?new Date(p.birthday+'T00:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):'';
+  const seen=p.online?'online':'заходил(а) '+tm(p.last_seen);
+  const empty=!bd&&!p.city&&!p.relationship&&!p.languages&&!p.about;
+  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav" style="background:${COL[p.id%COL.length]}">${p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${p.self?'<button class="btn ghost" id="pEdit">Редактировать</button>':'<button class="btn" id="pMsg">Написать сообщение</button>'}<div class="sub"><b>Сообщество</b>${p.self?'Скоро здесь можно будет привязать своё сообщество':'Не привязано'}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.status?`<div class="pstatus">${E(p.status)}</div>`:''}<div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}</div></div>`;
+  if(p.self)$('#pEdit').onclick=()=>{location.hash='#/edit'};
+  else $('#pMsg').onclick=async()=>{try{const r=await api('/chats',{userIds:[p.id]});await loadChats();location.hash='#/im';openChat(r.id)}catch(x){alert(x.message)}};
+}
+async function showPeople(my){
+  $('#page').innerHTML='<div class="card"><input class="inp" id="pq" placeholder="Поиск людей" autocomplete="off"><div id="pl"></div></div>';
+  let t;
+  const load=async()=>{try{const u=await api('/people?q='+encodeURIComponent($('#pq').value.trim()));if(my!==rt)return;
+    $('#pl').innerHTML=u.map(x=>`<div class="urow lnk" data-uid="${x.id}">${av(x.name,x.id,x.av)}<div><b>${E(x.name)}</b>${x.status?`<div class="small">${E(x.status)}</div>`:''}</div></div>`).join('')||'<div class="empty">Никого не нашли</div>'}catch(e){}};
+  $('#pq').oninput=()=>{clearTimeout(t);t=setTimeout(load,250)};load();
+}
+function square(file){return new Promise((ok,no)=>{const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{URL.revokeObjectURL(u);const s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=256;
+    c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
+    c.toBlob(b=>b?ok(b):no(new Error('Не удалось обработать фото')),'image/jpeg',0.85)};
+  img.onerror=()=>no(new Error('Не удалось открыть картинку'));img.src=u})}
+async function showEdit(my){
+  let p;try{p=await api('/profile/'+S.me.id)}catch(x){return}
+  if(my!==rt)return;
+  const f=(id,l,inner)=>`<div class="fld"><label for="${id}">${l}</label>${inner}</div>`;
+  $('#page').innerHTML=`<div class="card" style="max-width:560px"><div class="pname" style="margin-bottom:12px">Редактирование страницы</div>
+  <div class="row2" style="align-items:center;margin-bottom:12px"><span id="eAvW">${av(p.name,p.id,p.avatar_v)}</span><button class="btn ghost" id="eAv">Загрузить фото</button><button class="btn ghost" id="eAvDel"${p.avatar_v?'':' hidden'}>Удалить фото</button><input type="file" id="eFile" accept="image/*" hidden></div>
+  ${f('eName','Имя','<input class="inp" id="eName" maxlength="40">')}
+  ${f('eStatus','Статус','<input class="inp" id="eStatus" maxlength="140">')}
+  ${f('eBd','День рождения','<input class="inp" id="eBd" type="date">')}
+  ${f('eCity','Город','<input class="inp" id="eCity" maxlength="60">')}
+  ${f('eRel','Семейное положение','<select class="inp" id="eRel">'+REL.map(r=>`<option value="${r}">${r||'Не указано'}</option>`).join('')+'</select>')}
+  ${f('eLang','Языки','<input class="inp" id="eLang" maxlength="100">')}
+  ${f('eAbout','О себе','<textarea class="inp" id="eAbout" rows="4" maxlength="1000"></textarea>')}
+  <div class="row2"><button class="btn" id="eSave">Сохранить</button><button class="btn ghost" id="eCancel">Отмена</button></div><div id="eErr" class="small" style="color:#c0392b;margin-top:8px" role="alert"></div></div>`;
+  $('#eName').value=p.name;$('#eStatus').value=p.status||'';$('#eBd').value=p.birthday||'';$('#eCity').value=p.city||'';$('#eRel').value=p.relationship||'';$('#eLang').value=p.languages||'';$('#eAbout').value=p.about||'';
+  const err=t=>{$('#eErr').textContent=t||''};
+  $('#eAv').onclick=()=>$('#eFile').click();
+  $('#eFile').onchange=async e=>{const file=e.target.files[0];if(!file)return;err();
+    try{const blob=await square(file);
+      const r=await fetch('/api/avatar',{method:'POST',headers:{'content-type':'image/jpeg',authorization:'Bearer '+S.token},body:blob});
+      const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Ошибка '+r.status);
+      $('#eAvW').innerHTML=av(p.name,p.id,d.av);$('#eAvDel').hidden=false;
+    }catch(x){err(x.message)}e.target.value=''};
+  $('#eAvDel').onclick=async()=>{try{await api('/avatar/delete',{});$('#eAvW').innerHTML=av(p.name,p.id,null);$('#eAvDel').hidden=true}catch(x){err(x.message)}};
+  $('#eCancel').onclick=()=>{location.hash='#/u/'+S.me.id};
+  $('#eSave').onclick=async()=>{err();
+    try{const d=await api('/profile',{name:$('#eName').value,status:$('#eStatus').value,birthday:$('#eBd').value,city:$('#eCity').value,relationship:$('#eRel').value,languages:$('#eLang').value,about:$('#eAbout').value});
+      S.me.name=d.name;store.set('ari_me',JSON.stringify(S.me));$('#meName').textContent=d.name;loadChats().catch(()=>{});location.hash='#/u/'+S.me.id;
+    }catch(x){err(x.message)}};
+}
+$('#chat').addEventListener('click',e=>{const u=e.target.closest('[data-uid]');if(u)location.hash='#/u/'+u.dataset.uid});
+$('#page').addEventListener('click',e=>{const u=e.target.closest('[data-uid]');if(u)location.hash='#/u/'+u.dataset.uid});
+
 /* ---------- запуск ---------- */
 function start(){
   $('#auth').hidden=true;$('#app').hidden=false;$('#meName').textContent=S.me.name;
+  $('#meName').onclick=()=>go('me');
+  document.querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>go(el.dataset.go));
+  addEventListener('hashchange',route);route();
   loadChats().catch(()=>{});connectWS();
 }
+document.querySelectorAll('[data-app]').forEach(e=>e.textContent=APP_NAME);document.title=APP_NAME;
 fetch('/api/config').then(r=>r.json()).then(c=>{$('#rInv').hidden=!c.invite;$('#rInv').required=!!c.invite;if(c.code)$('#rBtn').textContent='Получить код на почту'}).catch(()=>{});
 if(S.token&&S.me)start();else $('#auth').hidden=false;
 </script>
