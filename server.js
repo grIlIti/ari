@@ -62,6 +62,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '20kb' }));
 app.get('/health', (_, res) => res.send('ok'));
+app.get('/api/config', (_, res) => res.json({ invite: !!process.env.INVITE_CODE, code: !!process.env.BREVO_API_KEY }));
 
 // Регистрация: шаг 1 — отправляем код на почту
 app.post('/api/register', limit(5, 600000), ah(async (req, res) => {
@@ -71,13 +72,18 @@ app.post('/api/register', limit(5, 600000), ah(async (req, res) => {
   if (!emailOk(email)) return bad(res, 'Проверьте адрес почты');
   if (name.length < 2) return bad(res, 'Введите имя (минимум 2 символа)');
   if (pw.length < 8 || pw.length > 100) return bad(res, 'Пароль: от 8 до 100 символов');
+  if (process.env.INVITE_CODE && String(req.body.invite || '').trim() !== process.env.INVITE_CODE) return bad(res, 'Неверное пригласительное слово', 403);
   if ((await pool.query('SELECT 1 FROM users WHERE email=$1', [email])).rowCount) return bad(res, 'Этот адрес уже зарегистрирован', 409);
+  if (!process.env.BREVO_API_KEY) { // почта не подключена: аккаунт создаётся сразу, без кода
+    const u = (await pool.query('INSERT INTO users(email,name,pass_hash) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id,email,name', [email, name, await bcrypt.hash(pw, 10)])).rows[0];
+    if (!u) return bad(res, 'Этот адрес уже зарегистрирован', 409);
+    return res.json({ token: sign(u), user: u });
+  }
   const code = String(crypto.randomInt(100000, 1000000));
   await pool.query(
     `INSERT INTO pending(email,name,pass_hash,code_hash,expires,attempts) VALUES($1,$2,$3,$4,now()+interval '10 minutes',0)
      ON CONFLICT(email) DO UPDATE SET name=$2,pass_hash=$3,code_hash=$4,expires=now()+interval '10 minutes',attempts=0`,
     [email, name, await bcrypt.hash(pw, 10), sha(code)]);
-  if (!process.env.BREVO_API_KEY) console.log(`[DEV] код для ${email}: ${code}`);
   try {
     await sendMail(email, 'Код подтверждения: ' + code,
       `<p>Ваш код для регистрации в «Ари Мессенджере»:</p><h2 style="letter-spacing:4px">${code}</h2><p>Код действует 10 минут. Если это были не вы, просто проигнорируйте письмо.</p>`);
