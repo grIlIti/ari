@@ -100,7 +100,7 @@ button,input,textarea{font:inherit}
   <h1>Ари Мессенджер</h1><p>Общайтесь с друзьями</p>
   <div class="tabs" id="tabs"><button class="on" data-t="login">Вход</button><button data-t="reg">Регистрация</button></div>
   <form id="fLogin"><input class="inp" id="lEmail" type="email" placeholder="Почта" autocomplete="username" required><input class="inp" id="lPw" type="password" placeholder="Пароль" autocomplete="current-password" required><button class="btn">Войти</button></form>
-  <form id="fReg" hidden><input class="inp" id="rName" placeholder="Ваше имя" maxlength="40" autocomplete="name" required><input class="inp" id="rEmail" type="email" placeholder="Почта" autocomplete="email" required><input class="inp" id="rPw" type="password" placeholder="Пароль (от 8 символов)" minlength="8" autocomplete="new-password" required><button class="btn">Получить код на почту</button></form>
+  <form id="fReg" hidden><input class="inp" id="rName" placeholder="Ваше имя" maxlength="40" autocomplete="name" required><input class="inp" id="rEmail" type="email" placeholder="Почта" autocomplete="email" required><input class="inp" id="rPw" type="password" placeholder="Пароль (от 8 символов)" minlength="8" autocomplete="new-password" required><input class="inp" id="rInv" placeholder="Пригласительное слово" autocomplete="off" hidden><button class="btn" id="rBtn">Зарегистрироваться</button></form>
   <form id="fCode" hidden><p class="small" id="codeHint"></p><input class="inp" id="cCode" inputmode="numeric" maxlength="6" placeholder="Код из письма" autocomplete="one-time-code" required><button class="btn">Подтвердить</button><button type="button" class="btn ghost" id="codeBack">Назад</button></form>
   <div id="err" role="alert"></div>
  </div>
@@ -153,7 +153,7 @@ $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;[...$('#tabs').ch
 const busy=(f,v)=>f.querySelectorAll('button').forEach(b=>b.disabled=v);
 function done(d){S.token=d.token;S.me=d.user;store.set('ari_token',d.token);store.set('ari_me',JSON.stringify(d.user));start()}
 $('#fLogin').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{done(await api('/login',{email:$('#lEmail').value,password:$('#lPw').value}))}catch(x){err(x.message)}busy(e.target,0)};
-$('#fReg').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{S.reg={email:$('#rEmail').value.trim()};await api('/register',{name:$('#rName').value,email:S.reg.email,password:$('#rPw').value});$('#codeHint').textContent='Мы отправили код на '+S.reg.email+'. Проверьте также папку «Спам».';showForm('fCode');$('#cCode').focus()}catch(x){err(x.message)}busy(e.target,0)};
+$('#fReg').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{S.reg={email:$('#rEmail').value.trim()};const d=await api('/register',{name:$('#rName').value,email:S.reg.email,password:$('#rPw').value,invite:$('#rInv').value});if(d.token){done(d)}else{$('#codeHint').textContent='Мы отправили код на '+S.reg.email+'. Проверьте также папку «Спам».';showForm('fCode');$('#cCode').focus()}}catch(x){err(x.message)}busy(e.target,0)};
 $('#fCode').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{done(await api('/verify',{email:S.reg.email,code:$('#cCode').value}))}catch(x){err(x.message)}busy(e.target,0)};
 $('#codeBack').onclick=()=>showForm('fReg');
 $('#logout').onclick=logout;
@@ -266,6 +266,7 @@ function start(){
   $('#auth').hidden=true;$('#app').hidden=false;$('#meName').textContent=S.me.name;
   loadChats().catch(()=>{});connectWS();
 }
+fetch('/api/config').then(r=>r.json()).then(c=>{$('#rInv').hidden=!c.invite;$('#rInv').required=!!c.invite;if(c.code)$('#rBtn').textContent='Получить код на почту'}).catch(()=>{});
 if(S.token&&S.me)start();else $('#auth').hidden=false;
 </script>
 </body>
