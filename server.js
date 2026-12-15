@@ -2,6 +2,7 @@ const express = require('express'), http = require('http'), path = require('path
 const { Pool } = require('pg'), bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken'), { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
+const APP_NAME = process.env.APP_NAME || 'Ари Мессенджер';
 const SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-me';
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('Не задан JWT_SECRET');
 
@@ -19,6 +20,15 @@ CREATE TABLE IF NOT EXISTS members(chat_id INT REFERENCES chats(id) ON DELETE CA
 CREATE TABLE IF NOT EXISTS messages(id BIGSERIAL PRIMARY KEY, chat_id INT REFERENCES chats(id) ON DELETE CASCADE, user_id INT REFERENCES users(id), text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
 CREATE INDEX IF NOT EXISTS msg_chat ON messages(chat_id, id DESC);
 CREATE INDEX IF NOT EXISTS members_user ON members(user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday DATE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS relationship TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS languages TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS about TEXT DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar BYTEA;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_v BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ DEFAULT now();
 `;
 
 // ---------- вспомогательное ----------
@@ -44,7 +54,7 @@ async function sendMail(to, subject, html) {
   const r = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { name: 'Ари Мессенджер', email: process.env.MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html }),
+    body: JSON.stringify({ sender: { name: APP_NAME, email: process.env.MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html }),
   });
   if (!r.ok) throw new Error('mail ' + r.status + ' ' + (await r.text()));
 }
@@ -86,7 +96,7 @@ app.post('/api/register', limit(5, 600000), ah(async (req, res) => {
     [email, name, await bcrypt.hash(pw, 10), sha(code)]);
   try {
     await sendMail(email, 'Код подтверждения: ' + code,
-      `<p>Ваш код для регистрации в «Ари Мессенджере»:</p><h2 style="letter-spacing:4px">${code}</h2><p>Код действует 10 минут. Если это были не вы, просто проигнорируйте письмо.</p>`);
+      `<p>Ваш код для регистрации в «${APP_NAME}»:</p><h2 style="letter-spacing:4px">${code}</h2><p>Код действует 10 минут. Если это были не вы, просто проигнорируйте письмо.</p>`);
   } catch (e) { console.error(e); return bad(res, 'Не удалось отправить письмо. Попробуйте позже.', 502); }
   res.json({ ok: true });
 }));
@@ -120,7 +130,7 @@ app.get('/api/users', auth, ah(async (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   if (q.length < 2) return res.json([]);
   const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
-  const r = await pool.query('SELECT id,name FROM users WHERE id<>$1 AND (lower(name) LIKE $2 OR email=$3) ORDER BY name LIMIT 10', [req.uid, like, q]);
+  const r = await pool.query('SELECT id,name,avatar_v AS av FROM users WHERE id<>$1 AND (lower(name) LIKE $2 OR email=$3) ORDER BY name LIMIT 10', [req.uid, like, q]);
   res.json(r.rows);
 }));
 
@@ -128,7 +138,7 @@ app.get('/api/users', auth, ah(async (req, res) => {
 app.get('/api/chats', auth, ah(async (req, res) => {
   const r = await pool.query(`
     SELECT c.id, c.title, c.is_group,
-      (SELECT json_agg(json_build_object('id',u.id,'name',u.name) ORDER BY u.id) FROM members m2 JOIN users u ON u.id=m2.user_id WHERE m2.chat_id=c.id) AS members,
+      (SELECT json_agg(json_build_object('id',u.id,'name',u.name,'av',u.avatar_v) ORDER BY u.id) FROM members m2 JOIN users u ON u.id=m2.user_id WHERE m2.chat_id=c.id) AS members,
       (SELECT json_build_object('id',m.id,'text',m.text,'user_id',m.user_id,'created_at',m.created_at) FROM messages m WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) AS last,
       (SELECT count(*) FROM messages m WHERE m.chat_id=c.id AND m.id>me.last_read AND m.user_id<>$1)::int AS unread
     FROM chats c JOIN members me ON me.chat_id=c.id AND me.user_id=$1
@@ -167,7 +177,7 @@ app.get('/api/chats/:id/messages', auth, ah(async (req, res) => {
   const cid = parseInt(req.params.id);
   if (!Number.isInteger(cid) || !(await isMember(cid, req.uid))) return bad(res, 'Нет доступа', 403);
   const before = req.query.before ? parseInt(req.query.before) : null;
-  const r = await pool.query(`SELECT m.id,m.user_id,u.name,m.text,m.created_at FROM messages m JOIN users u ON u.id=m.user_id
+  const r = await pool.query(`SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at FROM messages m JOIN users u ON u.id=m.user_id
     WHERE m.chat_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 50`, [cid, before]);
   res.json(r.rows.reverse());
 }));
@@ -177,7 +187,7 @@ app.post('/api/chats/:id/messages', auth, limit(60, 60000), ah(async (req, res) 
   if (!Number.isInteger(cid) || !(await isMember(cid, req.uid))) return bad(res, 'Нет доступа', 403);
   if (!text || text.length > 4000) return bad(res, 'Сообщение пустое или слишком длинное');
   const m = (await pool.query(`WITH ins AS (INSERT INTO messages(chat_id,user_id,text) VALUES($1,$2,$3) RETURNING id,user_id,text,created_at)
-    SELECT ins.*, u.name FROM ins JOIN users u ON u.id=ins.user_id`, [cid, req.uid, text])).rows[0];
+    SELECT ins.*, u.name, u.avatar_v AS av FROM ins JOIN users u ON u.id=ins.user_id`, [cid, req.uid, text])).rows[0];
   push(await memberIds(cid), { type: 'message', chat_id: cid, message: m });
   res.json(m);
 }));
@@ -188,8 +198,66 @@ app.post('/api/chats/:id/read', auth, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- страницы людей ----------
+const REL = ['', 'Не в отношениях', 'Есть друг/подруга', 'Помолвлен(а)', 'Женат/Замужем', 'Всё сложно', 'В активном поиске'];
+
+app.get('/api/profile/:id', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (!Number.isInteger(id)) return bad(res, 'Страница не найдена', 404);
+  const p = (await pool.query(`SELECT id,name,status,city,relationship,languages,about,avatar_v,last_seen,to_char(birthday,'YYYY-MM-DD') AS birthday FROM users WHERE id=$1`, [id])).rows[0];
+  if (!p) return bad(res, 'Страница не найдена', 404);
+  p.online = online.has(id);
+  p.self = id === req.uid;
+  res.json(p);
+}));
+
+app.post('/api/profile', auth, ah(async (req, res) => {
+  const b = req.body, t = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const name = t(b.name, 40);
+  if (name.length < 2) return bad(res, 'Имя: минимум 2 символа');
+  const rel = t(b.relationship, 40);
+  if (!REL.includes(rel)) return bad(res, 'Неверное семейное положение');
+  const bd = t(b.birthday, 10) || null;
+  if (bd) {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(bd) ? new Date(bd + 'T00:00:00Z') : null;
+    if (!d || isNaN(d) || d.toISOString().slice(0, 10) !== bd || bd < '1900-01-01' || bd > new Date().toISOString().slice(0, 10)) return bad(res, 'Проверьте дату рождения');
+  }
+  await pool.query('UPDATE users SET name=$1,status=$2,city=$3,relationship=$4,languages=$5,about=$6,birthday=$7 WHERE id=$8',
+    [name, t(b.status, 140), t(b.city, 60), rel, t(b.languages, 100), t(b.about, 1000), bd, req.uid]);
+  res.json({ ok: true, name });
+}));
+
+// Фото хранится в базе (маленькое, 256x256, готовит браузер)
+app.post('/api/avatar', auth, limit(10, 600000), express.raw({ type: 'image/jpeg', limit: '200kb' }), ah(async (req, res) => {
+  const b = req.body;
+  if (!Buffer.isBuffer(b) || b.length < 100 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return bad(res, 'Нужна картинка JPEG');
+  const v = Date.now();
+  await pool.query('UPDATE users SET avatar=$1, avatar_v=$2 WHERE id=$3', [b, v, req.uid]);
+  res.json({ av: v });
+}));
+app.post('/api/avatar/delete', auth, ah(async (req, res) => {
+  await pool.query('UPDATE users SET avatar=NULL, avatar_v=NULL WHERE id=$1', [req.uid]);
+  res.json({ ok: true });
+}));
+app.get('/api/avatar/:id', ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  const r = Number.isInteger(id) ? (await pool.query('SELECT avatar FROM users WHERE id=$1', [id])).rows[0] : null;
+  if (!r || !r.avatar) return res.status(404).end();
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }).send(r.avatar);
+}));
+
+app.get('/api/people', auth, ah(async (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
+  const r = await pool.query('SELECT id,name,status,avatar_v AS av FROM users WHERE lower(name) LIKE $1 ORDER BY lower(name) LIMIT 100', [like]);
+  res.json(r.rows);
+}));
+
 app.use(express.static(path.join(__dirname, 'public')));
-app.use((err, req, res, next) => { console.error(err); bad(res, 'Ошибка сервера', 500); });
+app.use((err, req, res, next) => {
+  if (err.status && err.status < 500) return bad(res, err.status === 413 ? 'Слишком большой запрос' : 'Неверный запрос', err.status);
+  console.error(err); bad(res, 'Ошибка сервера', 500);
+});
 
 // ---------- WebSocket: мгновенная доставка ----------
 const server = http.createServer(app);
@@ -205,12 +273,16 @@ wss.on('connection', (ws, req) => {
   try { uid = jwt.verify(new URL(req.url, 'http://x').searchParams.get('token'), SECRET).uid; } catch { return ws.close(4001); }
   if (!online.has(uid)) online.set(uid, new Set());
   online.get(uid).add(ws);
+  pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
-  ws.on('close', () => { const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) online.delete(uid); } });
+  ws.on('close', () => {
+    const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) online.delete(uid); }
+    pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
+  });
 });
 setInterval(() => wss.clients.forEach(w => { if (!w.alive) return w.terminate(); w.alive = false; w.ping(); }), 30000);
 
 pool.query(SCHEMA).then(() => {
-  server.listen(PORT, () => console.log('Ари Мессенджер запущен на порту ' + PORT));
+  server.listen(PORT, () => console.log(APP_NAME + ' запущен на порту ' + PORT));
 }).catch(e => { console.error('Не удалось подключиться к базе:', e.message); process.exit(1); });
