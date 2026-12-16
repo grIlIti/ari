@@ -5,6 +5,13 @@
 <title>Ари Мессенджер</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5181b8">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ари">
 <style>
 :root{--blue:#5181b8;--blue-d:#4a76a8;--bg:#edeef0;--card:#fff;--line:#e7e8ec;--tx:#000;--mu:#818c99;--lk:#2a5885;--hov:#f5f7fa}
 *{box-sizing:border-box}
@@ -113,7 +120,7 @@ img.av{object-fit:cover;background:#dfe5ec}
  .page{padding:0 8px}
  body.on-im:not(.inchat) .burger{display:flex}
  body:not(.on-im) .navback{display:flex}
- .top #meName,.top #logout{display:none}
+ .top #meName,.top #logout,.top #notifBtn{display:none}
  .pg{flex-direction:column}.pg-l,.pg-r{width:100%}
  .bigav{max-width:240px;margin:0 auto}.info i{width:105px}
 }
@@ -175,6 +182,13 @@ img.av{object-fit:cover;background:#dfe5ec}
 .drawer a{padding:13px 18px;color:var(--tx);cursor:pointer;display:block}
 .drawer a.on{background:var(--hov);color:var(--blue);font-weight:600}
 .drawer em{font-style:normal;background:var(--blue);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:6px}
+.ext{color:var(--lk);overflow-wrap:anywhere}
+.day{text-align:center;margin:14px 0 4px}.day span{background:#eef1f5;color:var(--mu);border-radius:10px;padding:2px 10px;font-size:12px}
+.earlier{text-align:center;margin-bottom:8px}.earlier .btn{padding:5px 14px}
+.typ{color:var(--blue);font-style:italic;margin-left:8px}
+.t2 .tp{color:var(--blue)!important;font-style:italic}.row.on .t2 .tp{color:#fff!important}
+.emop{display:flex;flex-wrap:wrap;gap:2px;padding:8px 12px;border-top:1px solid var(--line);max-height:132px;overflow-y:auto;background:#fff}
+.emop button{border:0;background:none;font-size:22px;cursor:pointer;padding:2px 4px;border-radius:6px}.emop button:hover{background:var(--hov)}
 :focus-visible{outline:2px solid #6b9ad0;outline-offset:1px}
 @media (max-width:760px){
  .menu{display:none}.layout{padding-left:0;padding-right:0;padding-bottom:0}.main{border-radius:0}
@@ -197,7 +211,7 @@ img.av{object-fit:cover;background:#dfe5ec}
 </div>
 
 <div id="app" hidden>
- <div class="top"><div class="in"><button class="navback" id="navback" aria-label="К сообщениям"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="logo" data-app></span><span class="sp"></span><span id="meName" class="lnk"></span><a id="logout">Выйти</a><button class="burger" id="burger" aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+ <div class="top"><div class="in"><button class="navback" id="navback" aria-label="К сообщениям"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="logo" data-app></span><span class="sp"></span><span id="meName" class="lnk"></span><a id="notifBtn" hidden>Включить уведомления</a><a id="logout">Выйти</a><button class="burger" id="burger" aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
  <div class="layout">
   <nav class="menu"><div data-go="me">Моя страница</div><div data-go="news">Новости</div><div data-go="im">Сообщения <em id="tot"></em></div><div data-go="people">Люди</div><div data-go="friends">Друзья <em class="frb"></em></div><div data-go="communities">Сообщества</div></nav>
   <div class="main" id="main">
@@ -208,7 +222,7 @@ img.av{object-fit:cover;background:#dfe5ec}
  </div>
 </div>
 
-<div class="drawer" id="drawer" hidden><div class="dbg" id="dbg"></div><nav class="dp"><div class="dn" id="dName"></div><a data-go="me">Моя страница</a><a data-go="im">Сообщения<em class="totb"></em></a><a data-go="people">Люди</a><a data-go="friends">Друзья<em class="frb"></em></a><a data-go="communities">Сообщества</a><a data-go="news">Новости</a><a id="dLogout">Выйти</a></nav></div>
+<div class="drawer" id="drawer" hidden><div class="dbg" id="dbg"></div><nav class="dp"><div class="dn" id="dName"></div><a data-go="me">Моя страница</a><a data-go="im">Сообщения<em class="totb"></em></a><a data-go="people">Люди</a><a data-go="friends">Друзья<em class="frb"></em></a><a data-go="communities">Сообщества</a><a data-go="news">Новости</a><a id="dNotif" hidden>Включить уведомления</a><a id="dInstall" hidden>Установить приложение</a><div class="small" id="dIos" hidden style="padding:8px 18px">Чтобы поставить на экран: «Поделиться» → «На экран Домой»</div><a id="dLogout">Выйти</a></nav></div>
 
 <div id="modal" hidden><div class="mb">
  <h3>Новое сообщение</h3>
@@ -227,7 +241,7 @@ img.av{object-fit:cover;background:#dfe5ec}
 const $=s=>document.querySelector(s);
 const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null,onl:new Set(),seq:0};
+const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null,onl:new Set(),seq:0,more:{},drafts:{},typ:{},lt:0};
 const APP_NAME='Ари Мессенджер';
 const COL=['#7a9cc6','#c68a7a','#8cc07a','#b07ac6','#c6b47a','#7ac6bf','#c67a9d'];
 const onl=id=>S.onl.has(id);
@@ -264,9 +278,9 @@ const nameOf=(c,uid)=>(c.members.find(m=>m.id===uid)||{name:'?'}).name.split(' '
 function renderList(){
   const f=$('#q').value.trim().toLowerCase();
   const h=S.chats.filter(c=>!f||title(c).toLowerCase().includes(f)).map(c=>{
-    const l=c.last,a=avOf(c);
+    const l=c.last,a=avOf(c),ty=typingText(c);
     const pre=l?(l.user_id===S.me.id?'Вы: ':(c.is_group?E(nameOf(c,l.user_id))+': ':'')):'';
-    return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${av(a.name,a.id,a.av,c.is_group)}<div class="rt"><div class="t1"><b>${E(title(c))}</b><i>${l?tm(l.created_at):''}</i></div><div class="t2"><span>${l?pre+E(l.text):'Нет сообщений'}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
+    return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${av(a.name,a.id,a.av,c.is_group)}<div class="rt"><div class="t1"><b>${E(title(c))}</b><i>${l?tm(l.created_at):''}</i></div><div class="t2"><span${ty?' class="tp"':''}>${ty?E(ty):(l?pre+E(l.text):'Нет сообщений')}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
   }).join('');
   $('#rows').innerHTML=h||'<div class="empty">Диалогов пока нет. Нажмите «+», чтобы написать другу или создать беседу.</div>';
   const t=S.chats.reduce((a,c)=>a+c.unread,0);
@@ -282,7 +296,7 @@ function markRead(c){if(!c.unread)return;c.unread=0;renderList();api('/chats/'+c
 async function openChat(id){
   S.cur=id;$('#main').classList.add('open');sync();
   const c=S.chats.find(x=>x.id===id);
-  if(!S.msgs[id]){try{S.msgs[id]=await api('/chats/'+id+'/messages')}catch(x){return}}
+  if(!S.msgs[id]){try{S.msgs[id]=await api('/chats/'+id+'/messages');S.more[id]=S.msgs[id].length>=50}catch(x){return}}
   if(S.cur!==id)return;
   renderChat();renderList();if(c)markRead(c);
 }
@@ -290,7 +304,7 @@ function renderChat(){
   const c=S.chats.find(x=>x.id===S.cur);
   if(!c){$('#chat').innerHTML='<div class="empty big">Выберите диалог</div>';return}
   const sub=c.is_group?`<span title="${E(c.members.map(m=>m.name).join(', '))}">участников: ${c.members.length}</span>`:'';
-  $('#chat').innerHTML=`<div class="ch"><span class="back" id="bk">‹</span><b${c.is_group?'':` class="lnk" data-uid="${other(c).id}"`}>${E(title(c))}</b>${sub}</div><div class="ms" id="ms"></div><div class="editbar" id="eb" hidden><span>Редактирование сообщения</span><button type="button" id="ec">Отмена</button></div><form class="snd" id="sf"><label class="ib" title="Фото или файл (вложения удаляются через сутки)" aria-label="Прикрепить"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8.3-8.3"/></svg><input type="file" id="fin" hidden></label><textarea id="in" rows="1" placeholder="Напишите сообщение..." aria-label="Сообщение"></textarea><div class="rec" id="rec" hidden><i></i><span id="rt">0:00</span><span class="small">идёт запись</span></div><button type="button" class="btn ghost" id="rc" hidden>Отмена</button><button type="button" class="ib" id="mic" title="Записать голосовое" aria-label="Записать голосовое"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sbtn" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>`;
+  $('#chat').innerHTML=`<div class="ch"><span class="back" id="bk">‹</span><b${c.is_group?'':` class="lnk" data-uid="${other(c).id}"`}>${E(title(c))}</b>${sub}<span class="typ" id="typ"></span></div><div class="ms" id="ms"></div><div class="emop" id="emop" hidden></div><div class="editbar" id="eb" hidden><span>Редактирование сообщения</span><button type="button" id="ec">Отмена</button></div><form class="snd" id="sf"><label class="ib" title="Фото или файл (вложения удаляются через сутки)" aria-label="Прикрепить"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8.3-8.3"/></svg><input type="file" id="fin" hidden></label><button type="button" class="ib" id="emo" title="Смайлики" aria-label="Смайлики"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button><textarea id="in" rows="1" placeholder="Напишите сообщение..." aria-label="Сообщение"></textarea><div class="rec" id="rec" hidden><i></i><span id="rt">0:00</span><span class="small">идёт запись</span></div><button type="button" class="btn ghost" id="rc" hidden>Отмена</button><button type="button" class="ib" id="mic" title="Записать голосовое" aria-label="Записать голосовое"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sbtn" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>`;
   $('#bk').onclick=()=>{S.cur=null;$('#main').classList.remove('open');sync();renderChat();renderList()};
   if(REC)micStop(false);
   S.edit=null;$('#ec').onclick=cancelEdit;
@@ -298,6 +312,10 @@ function renderChat(){
   $('#fin').onchange=pickFile;
   if(window.MediaRecorder&&navigator.mediaDevices){$('#mic').onclick=micStart;$('#rc').onclick=()=>micStop(false)}else $('#mic').hidden=true;
   $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(e)}};
+  $('#in').value=S.drafts[c.id]||'';
+  $('#in').oninput=()=>{if(!S.edit)S.drafts[S.cur]=$('#in').value;if($('#in').value&&Date.now()-S.lt>3000&&S.ws&&S.ws.readyState===1){S.lt=Date.now();S.ws.send(JSON.stringify({type:'typing',chat:S.cur}))}};
+  $('#emo').onclick=()=>{const p=$('#emop');p.hidden=!p.hidden;if(!p.hidden&&!p.children.length)p.innerHTML=EMO.map(x=>`<button type="button">${x}</button>`).join('')};
+  $('#emop').onclick=e=>{const b=e.target.closest('button');if(b)insertEmo(b.textContent)};
   drawMsgs(true);
   if(innerWidth>760)$('#in').focus();
 }
@@ -305,11 +323,11 @@ function drawMsgs(force){
   const el=$('#ms'),c=S.chats.find(x=>x.id===S.cur);if(!el||!c)return;
   const near=force||el.scrollHeight-el.scrollTop-el.clientHeight<80;
   const arr=S.msgs[c.id]||[];let prev=null;
-  el.innerHTML=arr.length?arr.map(m=>{
-    const head=!prev||prev.user_id!==m.user_id||new Date(m.created_at)-new Date(prev.created_at)>300000;prev=m;
+  el.innerHTML=(S.more[c.id]?'<div class="earlier"><button class="btn ghost" data-earlier>Показать ранние сообщения</button></div>':'')+(arr.length?arr.map(m=>{
+    const nd=!prev||new Date(prev.created_at).toDateString()!==new Date(m.created_at).toDateString();const head=nd||prev.user_id!==m.user_id||new Date(m.created_at)-new Date(prev.created_at)>300000;prev=m;
     const own=m.user_id===S.me.id&&!m.tmp&&!m.failed;
-    return `<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span><small>${tm(m.created_at)}</small></div>`:''}${attHtml(m)}${m.text?`<div class="tx">${E(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${own?'<div class="mine-acts"><a data-edit>Изменить</a><a data-del>Удалить</a></div>':''}</div></div>`;
-  }).join(''):'<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>';
+    return `${nd?`<div class="day"><span>${dayLabel(m.created_at)}</span></div>`:''}<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span><small>${tm(m.created_at)}</small></div>`:''}${attHtml(m)}${m.text?`<div class="tx">${linkify(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${own?'<div class="mine-acts"><a data-edit>Изменить</a><a data-del>Удалить</a></div>':''}</div></div>`;
+  }).join(''):'<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>');
   if(near)el.scrollTop=el.scrollHeight;
   hydrate(el,near);
 }
@@ -322,7 +340,7 @@ async function send(e){
     try{const m=await api('/messages/'+ed.id+'/edit',{text});applyEdit(ed.chat,m);cancelEdit()}catch(x){alert(x.message)}
     return}
   if(!text||!S.cur)return;
-  const id=S.cur;i.value='';
+  const id=S.cur;i.value='';S.drafts[id]='';
   // сообщение сразу появляется у отправителя в полупрозрачном виде, пока не дойдёт до сервера
   const tmp={id:'t'+(++S.seq),user_id:S.me.id,name:S.me.name,av:S.me.av,text,created_at:new Date().toISOString(),tmp:true};
   (S.msgs[id]=S.msgs[id]||[]).push(tmp);drawMsgs(true);
@@ -338,7 +356,7 @@ function startEdit(mid){
   const m=(S.msgs[S.cur]||[]).find(x=>String(x.id)===String(mid));if(!m)return;
   S.edit={chat:S.cur,id:m.id};$('#in').value=m.text||'';$('#eb').hidden=false;$('#in').focus();
 }
-function cancelEdit(){S.edit=null;if($('#eb'))$('#eb').hidden=true;if($('#in'))$('#in').value=''}
+function cancelEdit(){S.edit=null;if($('#eb'))$('#eb').hidden=true;if($('#in'))$('#in').value=S.drafts[S.cur]||''}
 function applyEdit(chatId,m){
   const arr=S.msgs[chatId],k=arr?arr.findIndex(x=>String(x.id)===String(m.id)):-1;if(k>=0)arr[k]=m;
   const c=S.chats.find(x=>x.id===chatId);if(c&&c.last&&String(c.last.id)===String(m.id)){c.last.text=preview(m);renderList()}
@@ -354,6 +372,7 @@ async function delMsg(mid){
   try{await api('/messages/'+mid+'/delete',{});removeMsg(S.cur,mid)}catch(x){alert(x.message)}
 }
 $('#chat').addEventListener('click',e=>{
+  if(e.target.closest('[data-earlier]')){loadEarlier();return}
   const m=e.target.closest('.m[data-mid]');if(!m)return;
   if(e.target.closest('[data-retry]')){resend(m.dataset.mid);return}
   if(e.target.closest('[data-edit]')){startEdit(m.dataset.mid);return}
@@ -367,7 +386,8 @@ function addMsg(chatId,m,mine){
   c.last={id:m.id,text:preview(m),user_id:m.user_id,created_at:m.created_at};
   S.chats=[c].concat(S.chats.filter(x=>x!==c));
   const seen=S.cur===chatId&&!document.hidden;
-  if(m.user_id!==S.me.id&&!seen)c.unread++;
+  delete S.typ[chatId+':'+m.user_id];
+  if(m.user_id!==S.me.id&&!seen){c.unread++;notify(c,m)}
   renderList();
   if(S.cur===chatId){drawMsgs(mine);if(seen&&m.user_id!==S.me.id)api('/chats/'+chatId+'/read',{}).catch(()=>{})}
 }
@@ -419,7 +439,7 @@ async function pickFile(e){
   catch(x){alert(x.message)}
   setBusy(false)}
 let REC=null;
-function recUi(on){const g=i=>$('#'+i);if(!g('rec'))return;g('in').hidden=on;g('rec').hidden=!on;g('rc').hidden=!on;g('mic').hidden=on;$('#sf label.ib').hidden=on}
+function recUi(on){const g=i=>$('#'+i);if(!g('rec'))return;g('in').hidden=on;g('rec').hidden=!on;g('rc').hidden=!on;g('mic').hidden=on;$('#sf label.ib').hidden=on;g('emo').hidden=on}
 async function micStart(){
   if(REC)return;
   try{
@@ -440,6 +460,42 @@ async function micStart(){
 }
 function micStop(send){if(!REC)return;REC.send=send;try{REC.mr.stop()}catch(e){}}
 
+/* ---------- мелочи: ссылки, даты, «печатает», уведомления, смайлики ---------- */
+function linkify(t){
+  t=String(t);let o='',i=0;
+  t.replace(/https?:\/\/[^\s<>"']+/g,(u,p)=>{
+    o+=E(t.slice(i,p));const m=u.match(/[.,;:!?)\]]+$/),tail=m?m[0]:'',url=tail?u.slice(0,-tail.length):u;
+    o+=`<a class="ext" href="${E(url)}" target="_blank" rel="noopener noreferrer nofollow">${E(url)}</a>`+E(tail);i=p+u.length;return u});
+  return o+E(t.slice(i))}
+const isBday=b=>{if(!b)return false;const d=new Date(),[,m,dd]=b.split('-').map(Number);return m===d.getMonth()+1&&dd===d.getDate()};
+const dayLabel=s=>{const d=new Date(s),n=new Date(),y=new Date(n-864e5);
+  return d.toDateString()===n.toDateString()?'Сегодня':d.toDateString()===y.toDateString()?'Вчера':d.toLocaleDateString('ru-RU',d.getFullYear()!==n.getFullYear()?{day:'numeric',month:'long',year:'numeric'}:{day:'numeric',month:'long'})};
+function typingText(c){
+  const now=Date.now(),names=[];
+  for(const k in S.typ){const [cid,uid]=k.split(':');if(+cid===c.id&&S.typ[k]>now)names.push(nameOf(c,+uid))}
+  if(!names.length)return'';
+  return c.is_group?names.join(', ')+(names.length>1?' печатают…':' печатает…'):'печатает…'}
+function updTyp(){const el=$('#typ'),c=S.chats.find(x=>x.id===S.cur);if(el&&c)el.textContent=typingText(c)}
+async function loadEarlier(){
+  const id=S.cur,arr=S.msgs[id],first=arr&&arr.find(x=>!x.tmp&&!x.failed);if(!first)return;
+  const el=$('#ms'),h0=el.scrollHeight;
+  try{const l=await api('/chats/'+id+'/messages?before='+first.id);S.msgs[id]=l.concat(S.msgs[id]);S.more[id]=l.length>=50;
+    if(S.cur===id){drawMsgs();el.scrollTop=el.scrollHeight-h0}}catch(x){alert(x.message)}}
+let AC=null;
+addEventListener('click',()=>{if(!AC)try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}},{once:true});
+function ping(){if(!AC)return;try{AC.resume();const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.connect(g);g.connect(AC.destination);o.type='sine';o.frequency.value=880;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.12,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.25);o.start(t);o.stop(t+.27)}catch(e){}}
+async function notify(c,m){
+  ping();
+  if(!('Notification' in window)||Notification.permission!=='granted'||!document.hidden)return;
+  const t=(c.is_group?title(c)+': ':'')+m.name,opts={body:preview(m),tag:'chat'+c.id,icon:'/icon-192.png'};
+  try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg&&reg.showNotification)reg.showNotification(t,opts);else new Notification(t,opts)}catch(e){}}
+function notifUi(){const ok='Notification' in window&&Notification.permission==='default';['notifBtn','dNotif'].forEach(i=>{const e=$('#'+i);if(e)e.hidden=!ok})}
+async function askNotif(){try{await Notification.requestPermission()}catch(e){}notifUi();closeDrawer()}
+const EMO='😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😍 😘 😋 😜 🤪 😎 🤩 🥳 😏 😒 😞 😔 😢 😭 😤 😡 🤯 😱 😳 🤔 🤗 🙄 😴 🤤 😷 🤒 👍 👎 👌 ✌️ 🤞 🤝 👏 🙌 🙏 💪 👀 💔 ❤️ 🧡 💛 💚 💙 💜 🔥 ✨ 🎉 🎂 🎁 ☕ 🍕 🍔 🍺 ⚽ 🎮 🎵 🌹 ☀️ 🌙 ⭐ 💯'.split(' ');
+function insertEmo(ch){const t=$('#in'),a=t.selectionStart==null?t.value.length:t.selectionStart,b=t.selectionEnd==null?a:t.selectionEnd;
+  t.value=t.value.slice(0,a)+ch+t.value.slice(b);t.focus();t.selectionStart=t.selectionEnd=a+ch.length;t.dispatchEvent(new Event('input'))}
+
 /* ---------- мгновенная доставка ---------- */
 async function loadOnline(){try{S.onl=new Set(await api('/online'));document.querySelectorAll('[data-ou]').forEach(e=>e.classList.toggle('onl',S.onl.has(+e.dataset.ou)))}catch(e){}}
 function connectWS(){
@@ -447,7 +503,7 @@ function connectWS(){
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='+encodeURIComponent(S.token));
   S.ws=ws;
   ws.onopen=()=>{loadOnline();if(S.retry){S.retry=0;loadChats().then(()=>{if(S.cur){delete S.msgs[S.cur];openChat(S.cur)}}).catch(()=>{})}else S.retry=0};
-  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
+  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
   ws.onclose=()=>{if(S.token){S.retry=Math.min((S.retry||500)*2,15000);setTimeout(connectWS,S.retry)}};
 }
 
@@ -483,7 +539,7 @@ let rt=0;
 const isMine=ref=>!ref||ref===String(S.me.id)||(!!S.me.username&&ref.toLowerCase()===S.me.username.toLowerCase());
 function route(){
   const h=location.hash.replace(/^#\/?/,'').split('/'),v=h[0]||'im';let ref='';try{ref=decodeURIComponent(h[1]||'')}catch(e){}
-  const im=!['u','people','edit','friends','news','communities','c','cedit','subs'].includes(v);
+  const im=!['u','people','edit','friends','news','communities','c','cedit','subs','password'].includes(v);
   const key=im?'im':({people:'people',news:'news',communities:'communities',c:'communities',cedit:'communities'})[v]||(v==='friends'?(isMine(ref)?'friends':''):v==='subs'?(isMine(ref)?'me':''):(v==='edit'||isMine(ref))?'me':'');
   document.querySelectorAll('[data-go]').forEach(el=>el.classList.toggle('on',el.dataset.go===key));
   $('#main').hidden=!im;$('#page').hidden=im;sync();
@@ -491,7 +547,7 @@ function route(){
   const my=++rt;
   if(v==='people')showPeople(my);else if(v==='edit')showEdit(my);else if(v==='friends')showFriends(ref,my);
   else if(v==='news')showNews(my);else if(v==='communities')showCommunities(my);else if(v==='c')showCommunity(ref,my);
-  else if(v==='cedit')showCommunityEdit(ref,my);else if(v==='subs')showSubs(ref,my);else showProfile(ref||String(S.me.id),my);
+  else if(v==='cedit')showCommunityEdit(ref,my);else if(v==='subs')showSubs(ref,my);else if(v==='password')showPassword(my);else showProfile(ref||String(S.me.id),my);
 }
 async function frBadge(){try{const r=await api('/friends/requests');S.reqIn=r.incoming.length;document.querySelectorAll('.frb').forEach(e=>e.textContent=S.reqIn||'')}catch(e){}}
 async function showProfile(ref,my){
@@ -504,17 +560,17 @@ async function showProfile(ref,my){
   const seen=p.online?'online':'заходил(а) '+tm(p.last_seen);
   const empty=!bd&&!p.city&&!p.relationship&&!p.languages&&!p.about;
   const rel=p.relation,fref=p.self?'':'/'+(p.username||p.id);
-  const btns=p.self?'<button class="btn ghost" id="pEdit">Редактировать</button>':
+  const btns=p.self?'<button class="btn ghost" id="pEdit">Редактировать</button><button class="btn ghost" id="pPass">Сменить пароль</button>':
     `<button class="btn${rel==='friends'?'':' ghost'}" id="pMsg">Написать сообщение</button>`+
     (rel==='friends'?'<button class="btn ghost" data-fa="remove">Убрать из друзей</button>':
      rel==='out'?'<button class="btn ghost" data-fa="cancel">Отменить заявку</button><div class="small" style="margin-top:6px;text-align:center">Заявка отправлена</div>':
      rel==='in'?'<button class="btn" data-fa="accept">Принять заявку</button><button class="btn ghost" data-fa="decline">Отклонить</button>':
      '<button class="btn" data-fa="add">Добавить в друзья</button>');
   const created=new Date(p.created_at).toLocaleString('ru-RU',{dateStyle:'long',timeStyle:'short'});
-  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav${onl(p.id)||p.online?' onl':''}" data-ou="${p.id}" style="background:${COL[p.id%COL.length]}">${p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${btns}<div class="sub"><b>Сообщество</b>${p.community?`<div class="urow lnk" data-cid="${p.community.id}" style="padding:6px 0">${cav(p.community.name,p.community.id,p.community.av)}<div class="grow"><b style="display:block">${E(p.community.name)}</b><div class="small">Подписчиков: ${p.community.subscribers}</div></div></div>`:(p.self?'Не привязано. Откройте своё сообщество и нажмите «Прикрепить к странице».':'Не привязано')}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.username?`<div class="small">@${E(p.username)}</div>`:''}${p.status?`<div class="pstatus">${E(p.status)}</div>`:''}<div class="cnt"><span class="lnk" data-friends="${E(fref)}"><b>${p.friends}</b><i>Друзья</i></span><span class="lnk" data-subs="${E(fref)}"><b>${p.subscriptions}</b><i>Читаемые</i></span></div><div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}<div class="small" style="margin-top:14px">Аккаунт создан: ${E(created)}</div></div></div>`;
+  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav${onl(p.id)||p.online?' onl':''}" data-ou="${p.id}" style="background:${COL[p.id%COL.length]}">${p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${btns}<div class="sub"><b>Сообщество</b>${p.community?`<div class="urow lnk" data-cid="${p.community.id}" style="padding:6px 0">${cav(p.community.name,p.community.id,p.community.av)}<div class="grow"><b style="display:block">${E(p.community.name)}</b><div class="small">Подписчиков: ${p.community.subscribers}</div></div></div>`:(p.self?'Не привязано. Откройте своё сообщество и нажмите «Прикрепить к странице».':'Не привязано')}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}${isBday(p.birthday)?' 🎂':''}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.username?`<div class="small">@${E(p.username)}</div>`:''}${p.status?`<div class="pstatus">${E(p.status)}</div>`:''}<div class="cnt"><span class="lnk" data-friends="${E(fref)}"><b>${p.friends}</b><i>Друзья</i></span><span class="lnk" data-subs="${E(fref)}"><b>${p.subscriptions}</b><i>Читаемые</i></span></div><div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}<div class="small" style="margin-top:14px">Аккаунт создан: ${E(created)}</div></div></div>`;
   const fl=pg.querySelector('[data-friends]');fl.onclick=()=>{location.hash='#/friends'+fl.dataset.friends};
   const sl=pg.querySelector('[data-subs]');sl.onclick=()=>{location.hash='#/subs'+sl.dataset.subs};
-  if(p.self)$('#pEdit').onclick=()=>{location.hash='#/edit'};
+  if(p.self){$('#pEdit').onclick=()=>{location.hash='#/edit'};$('#pPass').onclick=()=>{location.hash='#/password'}}
   else{
     $('#pMsg').onclick=async()=>{try{const r=await api('/chats',{userIds:[p.id]});await loadChats();location.hash='#/im';openChat(r.id)}catch(x){alert(x.message)}};
     pg.querySelectorAll('[data-fa]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/friends/'+b.dataset.fa,{id:p.id});frBadge();route()}catch(x){alert(x.message);b.disabled=false}});
@@ -548,8 +604,8 @@ const cav=(n,id,v)=>v?`<img class="av" src="/api/community-avatar/${id}?v=${v}" 
 const tmx=s=>new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
 const crow=c=>`<div class="urow lnk" data-cid="${c.id}">${cav(c.name,c.id,c.av)}<div class="grow"><b>${E(c.name)}</b>${c.username?` <span class="small">@${E(c.username)}</span>`:''}<div class="small">Подписчиков: ${c.subscribers}${c.description?' · '+E(c.description.slice(0,80)):''}</div></div></div>`;
 const ARROW='<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
-const postHtml=(x,own)=>`<div class="post" data-pid="${x.id}" data-own="${own?1:0}"><div class="ph2 lnk" data-cid="${x.community_id}">${cav(x.cname,x.community_id,x.cav)}<div><b>${E(x.cname)}</b><div class="small">${tmx(x.created_at)}</div></div></div><div class="ptx">${E(x.text)}</div><div class="pact"><button data-rx="1" class="${x.my===1?'on':''}">👍 <span>${x.likes}</span></button><button data-rx="-1" class="${x.my===-1?'on':''}">👎 <span>${x.dislikes}</span></button><button data-cm>💬 <span>${x.ccount}</span></button>${own?`<button data-pdel="${x.id}" style="margin-left:auto">Удалить</button>`:''}</div><div class="cms" hidden></div></div>`;
-const cmHtml=(c,post)=>`<div class="cm"><span class="lnk" data-uid="${c.user_id}">${av(c.name,c.user_id,c.av)}</span><div class="cb"><span class="lnk" data-uid="${c.user_id}" style="font-weight:600;color:var(--lk)">${E(c.name)}</span> <small class="small">${tmx(c.created_at)}</small><div>${E(c.text)}</div>${(c.user_id===S.me.id||post.dataset.own==='1')?`<a class="small" data-cdel="${c.id}" style="color:var(--mu);cursor:pointer">удалить</a>`:''}</div></div>`;
+const postHtml=(x,own)=>`<div class="post" data-pid="${x.id}" data-own="${own?1:0}"><div class="ph2 lnk" data-cid="${x.community_id}">${cav(x.cname,x.community_id,x.cav)}<div><b>${E(x.cname)}</b><div class="small">${tmx(x.created_at)}</div></div></div><div class="ptx">${linkify(x.text)}</div><div class="pact"><button data-rx="1" class="${x.my===1?'on':''}">👍 <span>${x.likes}</span></button><button data-rx="-1" class="${x.my===-1?'on':''}">👎 <span>${x.dislikes}</span></button><button data-cm>💬 <span>${x.ccount}</span></button>${own?`<button data-pdel="${x.id}" style="margin-left:auto">Удалить</button>`:''}</div><div class="cms" hidden></div></div>`;
+const cmHtml=(c,post)=>`<div class="cm"><span class="lnk" data-uid="${c.user_id}">${av(c.name,c.user_id,c.av)}</span><div class="cb"><span class="lnk" data-uid="${c.user_id}" style="font-weight:600;color:var(--lk)">${E(c.name)}</span> <small class="small">${tmx(c.created_at)}</small><div>${linkify(c.text)}</div>${(c.user_id===S.me.id||post.dataset.own==='1')?`<a class="small" data-cdel="${c.id}" style="color:var(--mu);cursor:pointer">удалить</a>`:''}</div></div>`;
 function bump(post,d){const b=post.querySelector('[data-cm] span');b.textContent=Math.max(0,+b.textContent+d)}
 function drawComments(post,l){
   post.querySelector('.cms').innerHTML=l.map(c=>cmHtml(c,post)).join('')+`<div class="cmf"><textarea class="inp" rows="1" maxlength="1000" placeholder="Написать комментарий..." aria-label="Комментарий"></textarea><button class="send" data-csend aria-label="Отправить комментарий">${ARROW}</button></div>`;
@@ -651,6 +707,13 @@ async function showSubs(ref,my){
     pg.innerHTML=`<div class="card"><div class="pname" style="margin-bottom:10px"><span class="lnk" data-uid="${p.id}" style="font-size:13px;color:var(--lk)">‹ ${E(p.name)}</span>Читаемые ${l.length}</div>${l.map(crow).join('')||'<div class="empty">Пока ни на что не подписан(а)</div>'}</div>`;
   }catch(x){fail(pg,my,x)}
 }
+function showPassword(my){
+  const pg=$('#page');
+  pg.innerHTML='<div class="card" style="max-width:420px"><div class="pname" style="margin-bottom:12px">Смена пароля</div><div class="fld"><label for="pwo">Текущий пароль</label><input class="inp" id="pwo" type="password" autocomplete="current-password"></div><div class="fld"><label for="pwn">Новый пароль (от 8 символов)</label><input class="inp" id="pwn" type="password" autocomplete="new-password" minlength="8"></div><div class="row2"><button class="btn" id="pwS">Сменить</button><button class="btn ghost" id="pwC">Назад</button></div><div id="pwE" class="small" style="margin-top:8px" role="alert"></div></div>';
+  $('#pwC').onclick=()=>{location.hash='#/u/'+(S.me.username||S.me.id)};
+  $('#pwS').onclick=async()=>{const e=$('#pwE');e.style.color='#c0392b';e.textContent='';
+    try{await api('/me/password',{old:$('#pwo').value,password:$('#pwn').value});e.style.color='#2e7d32';e.textContent='Пароль изменён';$('#pwo').value=$('#pwn').value=''}catch(x){e.textContent=x.message}};
+}
 async function showPeople(my){
   $('#page').innerHTML='<div class="card"><input class="inp" id="pq" placeholder="Поиск людей" autocomplete="off"><div id="pl"></div></div>';
   let t;
@@ -710,6 +773,13 @@ function start(){
 }
 document.querySelectorAll('[data-app]').forEach(e=>e.textContent=APP_NAME);document.title=APP_NAME;
 fetch('/api/config').then(r=>r.json()).then(c=>{$('#rInv').hidden=!c.invite;$('#rInv').required=!!c.invite;if(c.code)$('#rBtn').textContent='Получить код на почту'}).catch(()=>{});
+/* ---------- установка и уведомления ---------- */
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+let deferredInstall=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('#dInstall').hidden=false});
+$('#dInstall').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;$('#dInstall').hidden=true;closeDrawer()};
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!(matchMedia('(display-mode: standalone)').matches||navigator.standalone))$('#dIos').hidden=false;
+$('#notifBtn').onclick=$('#dNotif').onclick=askNotif;notifUi();
 if(S.token&&S.me)start();else $('#auth').hidden=false;
 </script>
 </body>
