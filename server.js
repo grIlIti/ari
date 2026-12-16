@@ -44,6 +44,10 @@ CREATE INDEX IF NOT EXISTS subs_comm ON subscriptions(community_id);
 CREATE TABLE IF NOT EXISTS posts(id BIGSERIAL PRIMARY KEY, community_id INT REFERENCES communities(id) ON DELETE CASCADE, user_id INT REFERENCES users(id), text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
 CREATE INDEX IF NOT EXISTS posts_comm ON posts(community_id, id DESC);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS community_id INT REFERENCES communities(id) ON DELETE SET NULL;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS post_reactions(post_id BIGINT REFERENCES posts(id) ON DELETE CASCADE, user_id INT REFERENCES users(id) ON DELETE CASCADE, value SMALLINT NOT NULL, PRIMARY KEY(post_id, user_id));
+CREATE TABLE IF NOT EXISTS comments(id BIGSERIAL PRIMARY KEY, post_id BIGINT REFERENCES posts(id) ON DELETE CASCADE, user_id INT REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
+CREATE INDEX IF NOT EXISTS comments_post ON comments(post_id, id);
 `;
 
 // ---------- вспомогательное ----------
@@ -81,7 +85,7 @@ function auth(req, res, next) {
 const isMember = async (chat, uid) => (await pool.query('SELECT 1 FROM members WHERE chat_id=$1 AND user_id=$2', [chat, uid])).rowCount > 0;
 const memberIds = async chat => (await pool.query('SELECT user_id FROM members WHERE chat_id=$1', [chat])).rows.map(r => r.user_id);
 // сообщение вместе с данными о вложении (сам файл не отдаём, его скачивают отдельно)
-const MSG_SEL = `SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at,
+const MSG_SEL = `SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at,m.edited_at,
   CASE WHEN f.id IS NULL THEN NULL ELSE json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size,'kind',f.kind,'duration',f.duration,'gone',(f.data IS NULL)) END AS file
   FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.file_id`;
 const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 200;
@@ -293,7 +297,12 @@ app.get('/api/people', auth, ah(async (req, res) => {
 const CBASE = `c.id,c.name,c.username,c.description,c.avatar_v AS av,c.owner_id,
   (SELECT count(*) FROM subscriptions s WHERE s.community_id=c.id)::int AS subscribers,
   EXISTS(SELECT 1 FROM subscriptions s WHERE s.community_id=c.id AND s.user_id=$1) AS subscribed`;
-const POST_SEL = 'SELECT p.id,p.community_id,p.text,p.created_at,c.name AS cname,c.avatar_v AS cav FROM posts p JOIN communities c ON c.id=p.community_id';
+const postSel = me => `SELECT p.id,p.community_id,p.text,p.created_at,c.name AS cname,c.avatar_v AS cav,
+  (SELECT count(*) FROM post_reactions r WHERE r.post_id=p.id AND r.value=1)::int AS likes,
+  (SELECT count(*) FROM post_reactions r WHERE r.post_id=p.id AND r.value=-1)::int AS dislikes,
+  (SELECT r.value FROM post_reactions r WHERE r.post_id=p.id AND r.user_id=${me}) AS my,
+  (SELECT count(*) FROM comments k WHERE k.post_id=p.id)::int AS ccount
+  FROM posts p JOIN communities c ON c.id=p.community_id`;
 const POSTS_PAGE = 30;
 
 function cInput(b) {
@@ -405,25 +414,78 @@ app.post('/api/community/:id/pin', auth, ah(async (req, res) => {
 app.get('/api/community/:id/posts', auth, ah(async (req, res) => {
   const id = await commId(req, res); if (!id) return;
   const before = req.query.before ? parseInt(req.query.before) : null;
-  res.json((await pool.query(POST_SEL + ` WHERE p.community_id=$1 AND ($2::bigint IS NULL OR p.id<$2) ORDER BY p.id DESC LIMIT ${POSTS_PAGE}`, [id, Number.isInteger(before) ? before : null])).rows);
+  res.json((await pool.query(postSel('$3') + ` WHERE p.community_id=$1 AND ($2::bigint IS NULL OR p.id<$2) ORDER BY p.id DESC LIMIT ${POSTS_PAGE}`, [id, Number.isInteger(before) ? before : null, req.uid])).rows);
 }));
 app.post('/api/community/:id/posts', auth, limit(30, 600000), ah(async (req, res) => {
   const c = await ownCommunity(req, res); if (!c) return;
   const text = String(req.body.text || '').trim();
   if (!text || text.length > 4000) return bad(res, 'Запись пустая или длиннее 4000 символов');
   const pid = (await pool.query('INSERT INTO posts(community_id,user_id,text) VALUES($1,$2,$3) RETURNING id', [c.id, req.uid, text])).rows[0].id;
-  res.json((await pool.query(POST_SEL + ' WHERE p.id=$1', [pid])).rows[0]);
+  res.json((await pool.query(postSel('$2') + ' WHERE p.id=$1', [pid, req.uid])).rows[0]);
 }));
 app.post('/api/community/:id/posts/:pid/delete', auth, ah(async (req, res) => {
   const c = await ownCommunity(req, res); if (!c) return;
   await pool.query('DELETE FROM posts WHERE id=$1 AND community_id=$2', [parseInt(req.params.pid) || 0, c.id]);
   res.json({ ok: true });
 }));
-// лента: записи сообществ, на которые вы подписаны
+// лента: «все сообщества» или только «любимые» (те, на которые вы подписаны)
 app.get('/api/feed', auth, ah(async (req, res) => {
   const before = req.query.before ? parseInt(req.query.before) : null;
-  res.json((await pool.query(POST_SEL + ` JOIN subscriptions s ON s.community_id=p.community_id AND s.user_id=$1 WHERE ($2::bigint IS NULL OR p.id<$2) ORDER BY p.id DESC LIMIT 50`, [req.uid, Number.isInteger(before) ? before : null])).rows);
+  const fav = req.query.scope === 'fav';
+  res.json((await pool.query(postSel('$1') + (fav ? ' JOIN subscriptions s ON s.community_id=p.community_id AND s.user_id=$1' : '') + ' WHERE ($2::bigint IS NULL OR p.id<$2) ORDER BY p.id DESC LIMIT 50', [req.uid, Number.isInteger(before) ? before : null])).rows);
 }));
+app.post('/api/posts/:id/react', auth, limit(120, 600000), ah(async (req, res) => {
+  const id = parseInt(req.params.id), v = parseInt(req.body.value);
+  if (!Number.isInteger(id) || ![-1, 0, 1].includes(v)) return bad(res, 'Неверный запрос');
+  if (!(await pool.query('SELECT 1 FROM posts WHERE id=$1', [id])).rowCount) return bad(res, 'Запись не найдена', 404);
+  if (v === 0) await pool.query('DELETE FROM post_reactions WHERE post_id=$1 AND user_id=$2', [id, req.uid]);
+  else await pool.query('INSERT INTO post_reactions(post_id,user_id,value) VALUES($1,$2,$3) ON CONFLICT(post_id,user_id) DO UPDATE SET value=$3', [id, req.uid, v]);
+  res.json((await pool.query('SELECT (SELECT count(*) FROM post_reactions WHERE post_id=$1 AND value=1)::int AS likes, (SELECT count(*) FROM post_reactions WHERE post_id=$1 AND value=-1)::int AS dislikes, (SELECT value FROM post_reactions WHERE post_id=$1 AND user_id=$2) AS my', [id, req.uid])).rows[0]);
+}));
+const CM_SEL = 'SELECT k.id,k.post_id,k.user_id,u.name,u.avatar_v AS av,k.text,k.created_at FROM comments k JOIN users u ON u.id=k.user_id';
+app.get('/api/posts/:id/comments', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (!Number.isInteger(id)) return bad(res, 'Запись не найдена', 404);
+  res.json((await pool.query(CM_SEL + ' WHERE k.post_id=$1 ORDER BY k.id LIMIT 200', [id])).rows);
+}));
+app.post('/api/posts/:id/comments', auth, limit(60, 600000), ah(async (req, res) => {
+  const id = parseInt(req.params.id), text = String(req.body.text || '').trim();
+  if (!Number.isInteger(id) || !(await pool.query('SELECT 1 FROM posts WHERE id=$1', [id])).rowCount) return bad(res, 'Запись не найдена', 404);
+  if (!text || text.length > 1000) return bad(res, 'Комментарий пустой или длиннее 1000 символов');
+  const kid = (await pool.query('INSERT INTO comments(post_id,user_id,text) VALUES($1,$2,$3) RETURNING id', [id, req.uid, text])).rows[0].id;
+  res.json((await pool.query(CM_SEL + ' WHERE k.id=$1', [kid])).rows[0]);
+}));
+// удалить комментарий может автор или владелец сообщества
+app.post('/api/comments/:id/delete', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  const r = Number.isInteger(id) ? await pool.query('DELETE FROM comments k USING posts p, communities c WHERE k.id=$1 AND p.id=k.post_id AND c.id=p.community_id AND (k.user_id=$2 OR c.owner_id=$2)', [id, req.uid]) : { rowCount: 0 };
+  if (!r.rowCount) return bad(res, 'Нельзя удалить этот комментарий', 403);
+  res.json({ ok: true });
+}));
+
+// ---------- правка и удаление своих сообщений ----------
+app.post('/api/messages/:id/edit', auth, limit(60, 600000), ah(async (req, res) => {
+  const id = parseInt(req.params.id), text = String(req.body.text || '').trim();
+  const m = Number.isInteger(id) ? (await pool.query('SELECT chat_id,user_id,file_id FROM messages WHERE id=$1', [id])).rows[0] : null;
+  if (!m || m.user_id !== req.uid) return bad(res, 'Это сообщение нельзя изменить', 403);
+  if (text.length > 4000 || (!text && !m.file_id)) return bad(res, 'Сообщение пустое или слишком длинное');
+  await pool.query('UPDATE messages SET text=$1, edited_at=now() WHERE id=$2', [text, id]);
+  const msg = (await pool.query(MSG_SEL + ' WHERE m.id=$1', [id])).rows[0];
+  push(await memberIds(m.chat_id), { type: 'edit', chat_id: m.chat_id, message: msg });
+  res.json(msg);
+}));
+app.post('/api/messages/:id/delete', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  const m = Number.isInteger(id) ? (await pool.query('SELECT chat_id,user_id,file_id FROM messages WHERE id=$1', [id])).rows[0] : null;
+  if (!m || m.user_id !== req.uid) return bad(res, 'Это сообщение нельзя удалить', 403);
+  await pool.query('DELETE FROM messages WHERE id=$1', [id]);
+  if (m.file_id) await pool.query('DELETE FROM files WHERE id=$1', [m.file_id]);
+  push(await memberIds(m.chat_id), { type: 'delete', chat_id: m.chat_id, id: String(id) });
+  res.json({ ok: true });
+}));
+
+// кто сейчас онлайн (для зелёной точки у аватарки)
+app.get('/api/online', auth, (req, res) => res.json([...online.keys()]));
 
 // ---------- друзья ----------
 async function makeFriends(a, b) {
@@ -546,6 +608,10 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 const online = new Map(); // userId -> Set<ws>
 
+function broadcast(obj) {
+  const s = JSON.stringify(obj);
+  for (const set of online.values()) set.forEach(w => w.readyState === 1 && w.send(s));
+}
 function push(uids, obj) {
   const s = JSON.stringify(obj);
   for (const u of uids) (online.get(u) || []).forEach(w => w.readyState === 1 && w.send(s));
@@ -553,22 +619,24 @@ function push(uids, obj) {
 wss.on('connection', (ws, req) => {
   let uid;
   try { uid = jwt.verify(new URL(req.url, 'http://x').searchParams.get('token'), SECRET).uid; } catch { return ws.close(4001); }
-  if (!online.has(uid)) online.set(uid, new Set());
+  const first = !online.has(uid);
+  if (first) online.set(uid, new Set());
   online.get(uid).add(ws);
+  if (first) broadcast({ type: 'presence', id: uid, on: true });
   pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
   ws.on('close', () => {
-    const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) online.delete(uid); }
+    const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) { online.delete(uid); broadcast({ type: 'presence', id: uid, on: false }); } }
     pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
   });
 });
 setInterval(() => wss.clients.forEach(w => { if (!w.alive) return w.terminate(); w.alive = false; w.ping(); }), 30000);
 
-// Фото и голосовые живут сутки, потом их содержимое удаляется из базы (в чате остаётся пометка)
+// Все вложения живут сутки, потом их содержимое удаляется из базы (в чате остаётся пометка)
 async function cleanup() {
   try {
-    const r = await pool.query("UPDATE files SET data=NULL WHERE kind IN ('image','voice') AND data IS NOT NULL AND created_at < now() - interval '1 day'");
+    const r = await pool.query("UPDATE files SET data=NULL WHERE data IS NOT NULL AND created_at < now() - interval '1 day'");
     if (r.rowCount) console.log('Удалено вложений: ' + r.rowCount);
   } catch (e) { console.error('cleanup:', e.message); }
 }
