@@ -48,11 +48,33 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS post_reactions(post_id BIGINT REFERENCES posts(id) ON DELETE CASCADE, user_id INT REFERENCES users(id) ON DELETE CASCADE, value SMALLINT NOT NULL, PRIMARY KEY(post_id, user_id));
 CREATE TABLE IF NOT EXISTS comments(id BIGSERIAL PRIMARY KEY, post_id BIGINT REFERENCES posts(id) ON DELETE CASCADE, user_id INT REFERENCES users(id) ON DELETE CASCADE, text TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
 CREATE INDEX IF NOT EXISTS comments_post ON comments(post_id, id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS show_online TEXT NOT NULL DEFAULT 'all';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS who_writes TEXT NOT NULL DEFAULT 'all';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS show_lists TEXT NOT NULL DEFAULT 'all';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_v INT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS blocks(user_id INT REFERENCES users(id) ON DELETE CASCADE, blocked_id INT REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(user_id, blocked_id));
+CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS push_subs(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to BIGINT REFERENCES messages(id) ON DELETE SET NULL;
 `;
 
 // ---------- вспомогательное ----------
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-const sign = u => jwt.sign({ uid: u.id }, SECRET, { expiresIn: '30d' });
+const sign = u => jwt.sign({ uid: u.id, v: u.token_v || 0 }, SECRET, { expiresIn: '30d' });
+const vcache = new Map(); // uid -> { v, t }: версия токенов пользователя
+async function getV(uid) {
+  const c = vcache.get(uid);
+  if (c && Date.now() - c.t < 60000) return c.v;
+  const r = await pool.query('SELECT token_v FROM users WHERE id=$1', [uid]);
+  if (!r.rowCount) throw new Error('no user');
+  vcache.set(uid, { v: r.rows[0].token_v, t: Date.now() });
+  return r.rows[0].token_v;
+}
+async function verifyToken(t) {
+  const p = jwt.verify(String(t || ''), SECRET);
+  if ((p.v || 0) !== (await getV(p.uid))) throw new Error('revoked');
+  return p.uid;
+}
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const ah = f => (req, res, next) => f(req, res, next).catch(next);
 
@@ -78,14 +100,15 @@ async function sendMail(to, subject, html) {
   if (!r.ok) throw new Error('mail ' + r.status + ' ' + (await r.text()));
 }
 
-function auth(req, res, next) {
-  try { req.uid = jwt.verify((req.headers.authorization || '').slice(7), SECRET).uid; next(); }
+async function auth(req, res, next) {
+  try { req.uid = await verifyToken((req.headers.authorization || '').slice(7)); next(); }
   catch { bad(res, 'Войдите заново', 401); }
 }
 const isMember = async (chat, uid) => (await pool.query('SELECT 1 FROM members WHERE chat_id=$1 AND user_id=$2', [chat, uid])).rowCount > 0;
 const memberIds = async chat => (await pool.query('SELECT user_id FROM members WHERE chat_id=$1', [chat])).rows.map(r => r.user_id);
 // сообщение вместе с данными о вложении (сам файл не отдаём, его скачивают отдельно)
 const MSG_SEL = `SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at,m.edited_at,
+  (SELECT json_build_object('id',r.id,'name',ru.name,'text',left(r.text,120),'kind',rf.kind,'fname',rf.name) FROM messages r JOIN users ru ON ru.id=r.user_id LEFT JOIN files rf ON rf.id=r.file_id WHERE r.id=m.reply_to) AS reply,
   CASE WHEN f.id IS NULL THEN NULL ELSE json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size,'kind',f.kind,'duration',f.duration,'gone',(f.data IS NULL)) END AS file
   FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.file_id`;
 const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 200;
@@ -142,9 +165,9 @@ app.post('/api/verify', limit(15, 600000), ah(async (req, res) => {
 }));
 
 app.post('/api/login', limit(10, 600000), ah(async (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
-  const u = (await pool.query('SELECT * FROM users WHERE email=$1', [email])).rows[0];
-  if (!u || !(await bcrypt.compare(String(req.body.password || ''), u.pass_hash))) return bad(res, 'Неверная почта или пароль', 401);
+  const login = String(req.body.login || req.body.email || '').trim().toLowerCase().replace(/^@/, '');
+  const u = (await pool.query('SELECT * FROM users WHERE email=$1 OR lower(username)=$1', [login])).rows[0];
+  if (!u || !(await bcrypt.compare(String(req.body.password || ''), u.pass_hash))) return bad(res, 'Неверный логин или пароль', 401);
   res.json({ token: sign(u), user: { id: u.id, email: u.email, name: u.name } });
 }));
 
@@ -183,6 +206,9 @@ app.post('/api/chats', auth, ah(async (req, res) => {
       AND EXISTS(SELECT 1 FROM members WHERE chat_id=c.id AND user_id=$1)
       AND EXISTS(SELECT 1 FROM members WHERE chat_id=c.id AND user_id=$2) LIMIT 1`, [req.uid, ids[0]]);
     if (ex.rowCount) return res.json({ id: ex.rows[0].id });
+    const ge = await dmGuard(req.uid, ids[0], true); if (ge) return bad(res, ge, 403);
+  } else {
+    const gg = await groupGuard(req.uid, ids); if (gg) return bad(res, gg, 403);
   }
   const client = await pool.connect();
   let id;
@@ -208,9 +234,13 @@ app.post('/api/chats/:id/messages', auth, limit(60, 60000), ah(async (req, res) 
   const cid = parseInt(req.params.id), text = String(req.body.text || '').trim();
   if (!Number.isInteger(cid) || !(await isMember(cid, req.uid))) return bad(res, 'Нет доступа', 403);
   if (!text || text.length > 4000) return bad(res, 'Сообщение пустое или слишком длинное');
-  const mid = (await pool.query('INSERT INTO messages(chat_id,user_id,text) VALUES($1,$2,$3) RETURNING id', [cid, req.uid, text])).rows[0].id;
+  const ge = await chatGuard(cid, req.uid); if (ge) return bad(res, ge, 403);
+  let rt = parseInt(req.body.reply_to);
+  if (Number.isInteger(rt) && !(await pool.query('SELECT 1 FROM messages WHERE id=$1 AND chat_id=$2', [rt, cid])).rowCount) rt = null;
+  const mid = (await pool.query('INSERT INTO messages(chat_id,user_id,text,reply_to) VALUES($1,$2,$3,$4) RETURNING id', [cid, req.uid, text, Number.isInteger(rt) ? rt : null])).rows[0].id;
   const m = (await pool.query(MSG_SEL + ' WHERE m.id=$1', [mid])).rows[0];
   push(await memberIds(cid), { type: 'message', chat_id: cid, message: m });
+  pushMessage(cid, m).catch(() => {});
   res.json(m);
 }));
 
@@ -244,6 +274,14 @@ app.get('/api/profile/:ref', auth, ah(async (req, res) => {
   p.community = p.community_id ? ((await pool.query('SELECT c.id,c.name,c.username,c.avatar_v AS av,(SELECT count(*) FROM subscriptions s WHERE s.community_id=c.id)::int AS subscribers FROM communities c WHERE c.id=$1', [p.community_id])).rows[0] || null) : null;
   delete p.community_id;
   p.relation = p.self ? 'self' : await relation(req.uid, p.id);
+  const pr = (await pool.query('SELECT show_online,show_lists FROM users WHERE id=$1', [p.id])).rows[0], fr = p.relation === 'friends';
+  if (!(p.self || pr.show_online === 'all' || (pr.show_online === 'friends' && fr))) { p.online = false; p.last_seen = null; }
+  p.can_lists = p.self || pr.show_lists === 'all' || (pr.show_lists === 'friends' && fr);
+  p.blocked = null;
+  if (!p.self) {
+    const b = (await pool.query('SELECT EXISTS(SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2) AS me, EXISTS(SELECT 1 FROM blocks WHERE user_id=$2 AND blocked_id=$1) AS them', [req.uid, p.id])).rows[0];
+    p.blocked = b.me ? 'me' : b.them ? 'them' : null;
+  }
   res.json(p);
 }));
 
@@ -343,6 +381,7 @@ app.get('/api/communities', auth, ah(async (req, res) => {
 app.get('/api/subscriptions', auth, ah(async (req, res) => {
   const of = parseInt(req.query.of);
   if (!Number.isInteger(of)) return bad(res, 'Неверный запрос');
+  if (!(await canLists(req.uid, of))) return bad(res, 'Пользователь скрыл этот список', 403);
   res.json((await pool.query(`SELECT ${CBASE} FROM subscriptions s JOIN communities c ON c.id=s.community_id WHERE s.user_id=$2 ORDER BY lower(c.name)`, [req.uid, of])).rows);
 }));
 app.get('/api/community/:ref', auth, ah(async (req, res) => {
@@ -485,7 +524,101 @@ app.post('/api/messages/:id/delete', auth, ah(async (req, res) => {
 }));
 
 // кто сейчас онлайн (для зелёной точки у аватарки)
-app.get('/api/online', auth, (req, res) => res.json([...online.keys()]));
+app.get('/api/online', auth, ah(async (req, res) => {
+  const ids = [...online.keys()];
+  if (!ids.length) return res.json([]);
+  res.json((await pool.query(`SELECT u.id FROM users u WHERE u.id=ANY($1::int[]) AND (u.id=$2 OR u.show_online='all' OR (u.show_online='friends' AND EXISTS(SELECT 1 FROM friends f WHERE f.user_id=u.id AND f.friend_id=$2)))`, [ids, req.uid])).rows.map(r => r.id));
+}));
+
+// ---------- приватность, блокировки ----------
+async function dmGuard(uid, otherId, start) {
+  const r = (await pool.query(`SELECT u.who_writes,
+    EXISTS(SELECT 1 FROM blocks WHERE user_id=$2 AND blocked_id=$1) AS blocked_me,
+    EXISTS(SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2) AS blocked_by_me,
+    EXISTS(SELECT 1 FROM friends WHERE user_id=$2 AND friend_id=$1) AS friends
+    FROM users u WHERE u.id=$2`, [uid, otherId])).rows[0];
+  if (!r) return 'Пользователь не найден';
+  if (r.blocked_by_me) return 'Вы заблокировали этого пользователя';
+  if (r.blocked_me) return 'Пользователь ограничил вам доступ';
+  if (start && r.who_writes === 'friends' && !r.friends) return 'Этот человек принимает новые диалоги только от друзей';
+  return null;
+}
+async function chatGuard(cid, uid) {
+  const r = (await pool.query('SELECT c.is_group, (SELECT user_id FROM members WHERE chat_id=c.id AND user_id<>$2 LIMIT 1) AS other FROM chats c WHERE c.id=$1', [cid, uid])).rows[0];
+  return !r || r.is_group || !r.other ? null : dmGuard(uid, r.other, false);
+}
+async function groupGuard(uid, ids) {
+  const r = await pool.query(`SELECT u.name FROM users u WHERE u.id=ANY($1::int[]) AND (
+    EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=u.id AND b.blocked_id=$2) OR (b.user_id=$2 AND b.blocked_id=u.id))
+    OR (u.who_writes='friends' AND NOT EXISTS(SELECT 1 FROM friends f WHERE f.user_id=u.id AND f.friend_id=$2)))`, [ids, uid]);
+  return r.rowCount ? 'Нельзя добавить в беседу: ' + r.rows.map(x => x.name).join(', ') : null;
+}
+async function canLists(viewer, owner) {
+  if (viewer === owner) return true;
+  const r = (await pool.query('SELECT u.show_lists, EXISTS(SELECT 1 FROM friends f WHERE f.user_id=u.id AND f.friend_id=$2) AS fr FROM users u WHERE u.id=$1', [owner, viewer])).rows[0];
+  return !!r && (r.show_lists === 'all' || (r.show_lists === 'friends' && r.fr));
+}
+async function presence(uid, on) {
+  const r = (await pool.query('SELECT show_online FROM users WHERE id=$1', [uid])).rows[0];
+  if (!r) return;
+  let to = [];
+  if (r.show_online === 'all') to = [...online.keys()];
+  else if (r.show_online === 'friends') to = (await pool.query('SELECT friend_id FROM friends WHERE user_id=$1', [uid])).rows.map(x => x.friend_id).filter(x => online.has(x));
+  push(to, { type: 'presence', id: uid, on });
+}
+function closeSockets(uid) { (online.get(uid) || []).forEach(w => w.close(4001)); }
+
+// ---------- push-уведомления (работают, когда сайт закрыт) ----------
+let webpush = null; try { webpush = require('web-push'); } catch (e) { console.log('web-push не установлен: push-уведомления отключены'); }
+let pushOn = false, VAPID_PUB = '';
+function genVapid() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const pub = publicKey.export({ format: 'jwk' }), prv = privateKey.export({ format: 'jwk' });
+  const b = x => Buffer.from(x, 'base64url');
+  return { publicKey: Buffer.concat([Buffer.from([4]), b(pub.x), b(pub.y)]).toString('base64url'), privateKey: prv.d };
+}
+async function initPush() {
+  if (!webpush) return;
+  try {
+    let pub = process.env.VAPID_PUBLIC_KEY, prv = process.env.VAPID_PRIVATE_KEY;
+    if (!pub || !prv) { // ключи создаются сами при первом запуске и хранятся в базе
+      const m = Object.fromEntries((await pool.query("SELECT key,value FROM kv WHERE key IN ('vapid_pub','vapid_prv')")).rows.map(x => [x.key, x.value]));
+      if (m.vapid_pub && m.vapid_prv) { pub = m.vapid_pub; prv = m.vapid_prv; }
+      else {
+        const k = genVapid(); pub = k.publicKey; prv = k.privateKey;
+        await pool.query("INSERT INTO kv(key,value) VALUES('vapid_pub',$1),('vapid_prv',$2) ON CONFLICT(key) DO NOTHING", [pub, prv]);
+      }
+    }
+    webpush.setVapidDetails(process.env.PUSH_CONTACT || process.env.RENDER_EXTERNAL_URL || 'mailto:admin@example.com', pub, prv);
+    VAPID_PUB = pub; pushOn = true;
+  } catch (e) { console.error('push init:', e.message); }
+}
+async function sendPush(uids, payload) {
+  if (!pushOn || !uids.length) return;
+  const subs = (await pool.query('SELECT id,endpoint,p256dh,auth FROM push_subs WHERE user_id=ANY($1::int[])', [uids])).rows;
+  const body = JSON.stringify(payload);
+  await Promise.all(subs.map(async s => {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: 3600 }); }
+    catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) await pool.query('DELETE FROM push_subs WHERE id=$1', [s.id]).catch(() => {});
+      else console.error('push:', e.statusCode || e.message);
+    }
+  }));
+}
+// push получают только те, кто сейчас не на сайте (у онлайн-пользователей работает обычное уведомление)
+async function pushMessage(cid, m) {
+  if (!pushOn) return;
+  const ids = (await memberIds(cid)).filter(x => x !== m.user_id && !online.has(x));
+  if (!ids.length) return;
+  const c = (await pool.query('SELECT is_group,title FROM chats WHERE id=$1', [cid])).rows[0];
+  const what = m.text || (m.file ? ({ image: '📷 Фото', voice: '🎤 Голосовое сообщение' })[m.file.kind] || '📎 ' + m.file.name : '');
+  await sendPush(ids, { title: c.is_group ? (c.title || 'Беседа') : m.name, body: (c.is_group ? m.name + ': ' : '') + what.slice(0, 120), tag: 'chat' + cid, url: '/#/chat/' + cid });
+}
+async function pushFrom(toId, fromId, title, suffix, url) {
+  if (!pushOn || online.has(toId)) return;
+  const n = (await pool.query('SELECT name FROM users WHERE id=$1', [fromId])).rows[0];
+  if (n) await sendPush([toId], { title, body: n.name + suffix, tag: 'fr', url });
+}
 
 // ---------- друзья ----------
 async function makeFriends(a, b) {
@@ -508,6 +641,7 @@ const PERSON = 'u.id,u.name,u.username,u.status,u.avatar_v AS av';
 app.get('/api/friends', auth, ah(async (req, res) => {
   const of = parseInt(req.query.of);
   if (!Number.isInteger(of)) return bad(res, 'Неверный запрос');
+  if (!(await canLists(req.uid, of))) return bad(res, 'Пользователь скрыл этот список', 403);
   res.json((await pool.query(`SELECT ${PERSON} FROM friends f JOIN users u ON u.id=f.friend_id WHERE f.user_id=$1 ORDER BY lower(u.name) LIMIT 500`, [of])).rows);
 }));
 app.get('/api/friends/requests', auth, ah(async (req, res) => {
@@ -517,6 +651,7 @@ app.get('/api/friends/requests', auth, ah(async (req, res) => {
 }));
 app.post('/api/friends/add', auth, limit(60, 600000), ah(async (req, res) => {
   const id = await target(req, res); if (!id) return;
+  if ((await pool.query('SELECT 1 FROM blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)', [req.uid, id])).rowCount) return bad(res, 'Нельзя отправить заявку этому пользователю', 403);
   const rel = await relation(req.uid, id);
   if (rel === 'friends') return res.json({ relation: rel });
   // если этот человек уже отправлял заявку мне, мы сразу становимся друзьями
@@ -525,12 +660,14 @@ app.post('/api/friends/add', auth, limit(60, 600000), ah(async (req, res) => {
   }
   await pool.query('INSERT INTO friend_requests(from_id,to_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.uid, id]);
   push([id], { type: 'friends' });
+  pushFrom(id, req.uid, 'Заявка в друзья', ' хочет добавить вас в друзья', '/#/friends').catch(() => {});
   res.json({ relation: 'out' });
 }));
 app.post('/api/friends/accept', auth, ah(async (req, res) => {
   const id = await target(req, res); if (!id) return;
   if (!(await pool.query('SELECT 1 FROM friend_requests WHERE from_id=$1 AND to_id=$2', [id, req.uid])).rowCount) return bad(res, 'Заявки нет', 404);
   await makeFriends(req.uid, id); push([id], { type: 'friends' });
+  pushFrom(id, req.uid, 'Заявка принята', ' теперь у вас в друзьях', '/#/friends').catch(() => {});
   res.json({ relation: 'friends' });
 }));
 app.post('/api/friends/decline', auth, ah(async (req, res) => {
@@ -563,6 +700,7 @@ function sniffImage(b) {
 app.post('/api/chats/:id/upload', auth, limit(40, 60000), express.raw({ type: () => true, limit: '6mb' }), ah(async (req, res) => {
   const cid = parseInt(req.params.id);
   if (!Number.isInteger(cid) || !(await isMember(cid, req.uid))) return bad(res, 'Нет доступа', 403);
+  const ge = await chatGuard(cid, req.uid); if (ge) return bad(res, ge, 403);
   const b = req.body;
   if (!Buffer.isBuffer(b) || !b.length) return bad(res, 'Пустой файл');
   if (b.length > FILE_MAX) return bad(res, 'Файл больше 5 МБ', 413);
@@ -582,6 +720,7 @@ app.post('/api/chats/:id/upload', auth, limit(40, 60000), express.raw({ type: ()
   const mid = (await pool.query('INSERT INTO messages(chat_id,user_id,text,file_id) VALUES($1,$2,$3,$4) RETURNING id', [cid, req.uid, caption, f.id])).rows[0].id;
   const m = (await pool.query(MSG_SEL + ' WHERE m.id=$1', [mid])).rows[0];
   push(await memberIds(cid), { type: 'message', chat_id: cid, message: m });
+  pushMessage(cid, m).catch(() => {});
   res.json(m);
 }));
 app.get('/api/files/:id', auth, ah(async (req, res) => {
@@ -616,7 +755,68 @@ app.post('/api/me/password', auth, limit(10, 600000), ah(async (req, res) => {
   if (pw.length < 8 || pw.length > 100) return bad(res, 'Новый пароль: от 8 до 100 символов');
   const u = (await pool.query('SELECT pass_hash FROM users WHERE id=$1', [req.uid])).rows[0];
   if (!u || !(await bcrypt.compare(oldPw, u.pass_hash))) return bad(res, 'Текущий пароль неверный', 403);
-  await pool.query('UPDATE users SET pass_hash=$1 WHERE id=$2', [await bcrypt.hash(pw, 10), req.uid]);
+  const v = (await pool.query('UPDATE users SET pass_hash=$1, token_v=token_v+1 WHERE id=$2 RETURNING token_v', [await bcrypt.hash(pw, 10), req.uid])).rows[0].token_v;
+  vcache.set(req.uid, { v, t: Date.now() });
+  closeSockets(req.uid);
+  res.json({ ok: true, token: sign({ id: req.uid, token_v: v }) });
+}));
+
+// ---------- настройки ----------
+const SETTING_VALUES = { show_online: ['all', 'friends', 'none'], who_writes: ['all', 'friends'], show_lists: ['all', 'friends', 'me'] };
+app.get('/api/me/settings', auth, ah(async (req, res) => {
+  res.json((await pool.query('SELECT show_online,who_writes,show_lists FROM users WHERE id=$1', [req.uid])).rows[0]);
+}));
+app.post('/api/me/settings', auth, ah(async (req, res) => {
+  const sets = [], vals = [];
+  for (const k of Object.keys(SETTING_VALUES)) {
+    if (req.body[k] === undefined) continue;
+    if (!SETTING_VALUES[k].includes(req.body[k])) return bad(res, 'Неверное значение');
+    vals.push(req.body[k]); sets.push(`${k}=$${vals.length}`);
+  }
+  if (!sets.length) return bad(res, 'Нечего менять');
+  vals.push(req.uid);
+  await pool.query(`UPDATE users SET ${sets.join(',')} WHERE id=$${vals.length}`, vals);
+  if (req.body.show_online !== undefined) {
+    push([...online.keys()], { type: 'presence', id: req.uid, on: false });
+    if (online.has(req.uid)) presence(req.uid, true).catch(() => {});
+  }
+  res.json({ ok: true });
+}));
+app.post('/api/me/logout-all', auth, ah(async (req, res) => {
+  const v = (await pool.query('UPDATE users SET token_v=token_v+1 WHERE id=$1 RETURNING token_v', [req.uid])).rows[0].token_v;
+  vcache.set(req.uid, { v, t: Date.now() });
+  closeSockets(req.uid);
+  res.json({ ok: true, token: sign({ id: req.uid, token_v: v }) });
+}));
+
+// чёрный список
+app.get('/api/blocks', auth, ah(async (req, res) => {
+  res.json((await pool.query('SELECT u.id,u.name,u.username,u.status,u.avatar_v AS av FROM blocks b JOIN users u ON u.id=b.blocked_id WHERE b.user_id=$1 ORDER BY lower(u.name)', [req.uid])).rows);
+}));
+app.post('/api/blocks/add', auth, ah(async (req, res) => {
+  const id = await target(req, res); if (!id) return;
+  await pool.query('INSERT INTO blocks(user_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.uid, id]);
+  await pool.query('DELETE FROM friends WHERE (user_id=$1 AND friend_id=$2) OR (user_id=$2 AND friend_id=$1)', [req.uid, id]);
+  await pool.query('DELETE FROM friend_requests WHERE (from_id=$1 AND to_id=$2) OR (from_id=$2 AND to_id=$1)', [req.uid, id]);
+  push([id], { type: 'friends' });
+  res.json({ ok: true });
+}));
+app.post('/api/blocks/remove', auth, ah(async (req, res) => {
+  const id = await target(req, res); if (!id) return;
+  await pool.query('DELETE FROM blocks WHERE user_id=$1 AND blocked_id=$2', [req.uid, id]);
+  res.json({ ok: true });
+}));
+
+// push: подписка устройства
+app.get('/api/push/key', auth, (req, res) => pushOn ? res.json({ key: VAPID_PUB }) : bad(res, 'Push-уведомления на сервере не включены', 503));
+app.post('/api/push/subscribe', auth, ah(async (req, res) => {
+  const s = req.body.subscription || {};
+  if (!s.endpoint || !s.keys || !s.keys.p256dh || !s.keys.auth || String(s.endpoint).length > 600) return bad(res, 'Неверная подписка');
+  await pool.query('INSERT INTO push_subs(user_id,endpoint,p256dh,auth) VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET user_id=$1,p256dh=$3,auth=$4', [req.uid, s.endpoint, s.keys.p256dh, s.keys.auth]);
+  res.json({ ok: true });
+}));
+app.post('/api/push/unsubscribe', auth, ah(async (req, res) => {
+  await pool.query('DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2', [String(req.body.endpoint || ''), req.uid]);
   res.json({ ok: true });
 }));
 
@@ -639,13 +839,14 @@ function push(uids, obj) {
   const s = JSON.stringify(obj);
   for (const u of uids) (online.get(u) || []).forEach(w => w.readyState === 1 && w.send(s));
 }
-wss.on('connection', (ws, req) => {
+wss.on('connection', async (ws, req) => {
   let uid;
-  try { uid = jwt.verify(new URL(req.url, 'http://x').searchParams.get('token'), SECRET).uid; } catch { return ws.close(4001); }
+  try { uid = await verifyToken(new URL(req.url, 'http://x').searchParams.get('token')); } catch { return ws.close(4001); }
+  if (ws.readyState !== 1) return;
   const first = !online.has(uid);
   if (first) online.set(uid, new Set());
   online.get(uid).add(ws);
-  if (first) broadcast({ type: 'presence', id: uid, on: true });
+  if (first) presence(uid, true).catch(() => {});
   pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
@@ -660,7 +861,7 @@ wss.on('connection', (ws, req) => {
     } catch (e) { /* игнорируем мусор */ }
   });
   ws.on('close', () => {
-    const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) { online.delete(uid); broadcast({ type: 'presence', id: uid, on: false }); } }
+    const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) { online.delete(uid); presence(uid, false).catch(() => {}); } }
     pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
   });
 });
@@ -673,7 +874,8 @@ async function cleanup() {
     if (r.rowCount) console.log('Удалено вложений: ' + r.rowCount);
   } catch (e) { console.error('cleanup:', e.message); }
 }
-pool.query(SCHEMA).then(() => {
+pool.query(SCHEMA).then(async () => {
+  await initPush();
   cleanup(); setInterval(cleanup, 10 * 60 * 1000);
   server.listen(PORT, () => console.log(APP_NAME + ' запущен на порту ' + PORT));
 }).catch(e => { console.error('Не удалось подключиться к базе:', e.message); process.exit(1); });
