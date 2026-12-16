@@ -597,6 +597,29 @@ app.get('/api/files/:id', auth, ah(async (req, res) => {
   res.set(h).send(f.data);
 }));
 
+// ---------- установка как приложение ----------
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json').json({
+    name: APP, short_name: APP.slice(0, 12), start_url: '/#/im', scope: '/', display: 'standalone',
+    background_color: '#edeef0', theme_color: '#5181b8',
+    icons: [
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  });
+});
+
+// смена пароля
+app.post('/api/me/password', auth, limit(10, 600000), ah(async (req, res) => {
+  const oldPw = String(req.body.old || ''), pw = String(req.body.password || '');
+  if (pw.length < 8 || pw.length > 100) return bad(res, 'Новый пароль: от 8 до 100 символов');
+  const u = (await pool.query('SELECT pass_hash FROM users WHERE id=$1', [req.uid])).rows[0];
+  if (!u || !(await bcrypt.compare(oldPw, u.pass_hash))) return bad(res, 'Текущий пароль неверный', 403);
+  await pool.query('UPDATE users SET pass_hash=$1 WHERE id=$2', [await bcrypt.hash(pw, 10), req.uid]);
+  res.json({ ok: true });
+}));
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.use((err, req, res, next) => {
   if (err.status && err.status < 500) return bad(res, err.status === 413 ? 'Слишком большой запрос' : 'Неверный запрос', err.status);
@@ -626,6 +649,16 @@ wss.on('connection', (ws, req) => {
   pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', async raw => {
+    try {
+      if (raw.length > 200) return;
+      const d = JSON.parse(raw), now = Date.now();
+      if (d.type !== 'typing' || !Number.isInteger(d.chat) || now - (ws.lt || 0) < 1500) return;
+      ws.lt = now;
+      if (!(await isMember(d.chat, uid))) return;
+      push((await memberIds(d.chat)).filter(x => x !== uid), { type: 'typing', chat_id: d.chat, id: uid });
+    } catch (e) { /* игнорируем мусор */ }
+  });
   ws.on('close', () => {
     const s = online.get(uid); if (s) { s.delete(ws); if (!s.size) { online.delete(uid); broadcast({ type: 'presence', id: uid, on: false }); } }
     pool.query('UPDATE users SET last_seen=now() WHERE id=$1', [uid]).catch(() => {});
