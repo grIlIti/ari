@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: ari-messenger
+    name: ari
     runtime: node
     plan: free
     buildCommand: npm install
