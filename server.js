@@ -56,25 +56,60 @@ CREATE TABLE IF NOT EXISTS blocks(user_id INT REFERENCES users(id) ON DELETE CAS
 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS push_subs(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now());
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to BIGINT REFERENCES messages(id) ON DELETE SET NULL;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS service BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS avatar BYTEA;
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS avatar_v BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS delete_at TIMESTAMPTZ;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS removed TEXT;
+ALTER TABLE comments ADD COLUMN IF NOT EXISTS removed TEXT;
+CREATE TABLE IF NOT EXISTS penalties(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', evidence TEXT, by_admin INT, auto BOOLEAN NOT NULL DEFAULT false, pending BOOLEAN NOT NULL DEFAULT false, evasion BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ DEFAULT now(), ends_at TIMESTAMPTZ, lifted_at TIMESTAMPTZ, lifted_by INT, expired_notified BOOLEAN NOT NULL DEFAULT false);
+CREATE INDEX IF NOT EXISTS penalties_user ON penalties(user_id, id DESC);
+CREATE TABLE IF NOT EXISTS user_fp(user_id INT REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, value TEXT NOT NULL, last_seen TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(user_id, kind, value));
+CREATE TABLE IF NOT EXISTS net_bans(id SERIAL PRIMARY KEY, kind TEXT NOT NULL, value TEXT NOT NULL, user_id INT, created_at TIMESTAMPTZ DEFAULT now(), UNIQUE(kind, value));
+CREATE TABLE IF NOT EXISTS appeals(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, penalty_id INT REFERENCES penalties(id) ON DELETE CASCADE, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', created_at TIMESTAMPTZ DEFAULT now(), decided_at TIMESTAMPTZ);
+CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, reporter_id INT REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, target_id BIGINT NOT NULL, user_id INT, reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', created_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE IF NOT EXISTS bad_words(word TEXT PRIMARY KEY, weight INT NOT NULL);
 `;
 
 // ---------- вспомогательное ----------
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const sign = u => jwt.sign({ uid: u.id, v: u.token_v || 0 }, SECRET, { expiresIn: '30d' });
-const vcache = new Map(); // uid -> { v, t }: версия токенов пользователя
-async function getV(uid) {
+const ADMIN_ID = 1;
+const ACTIVE = "p.lifted_at IS NULL AND (p.pending OR p.kind='ban' OR p.ends_at > now())";
+const vcache = new Map(); // uid -> { v, t, fz }: версия токенов и действующее наказание
+async function activePenalty(uid) {
+  return (await pool.query(`SELECT p.* FROM penalties p WHERE p.user_id=$1 AND ${ACTIVE} ORDER BY (p.kind='ban') DESC, p.id DESC LIMIT 1`, [uid])).rows[0] || null;
+}
+async function getState(uid) {
   const c = vcache.get(uid);
-  if (c && Date.now() - c.t < 60000) return c.v;
+  if (c && Date.now() - c.t < 60000 && !(c.fz && c.fz.ends_at && !c.fz.pending && new Date(c.fz.ends_at) <= new Date())) return c;
   const r = await pool.query('SELECT token_v FROM users WHERE id=$1', [uid]);
   if (!r.rowCount) throw new Error('no user');
-  vcache.set(uid, { v: r.rows[0].token_v, t: Date.now() });
-  return r.rows[0].token_v;
+  const e = { v: r.rows[0].token_v, t: Date.now(), fz: await activePenalty(uid) };
+  vcache.set(uid, e);
+  return e;
 }
 async function verifyToken(t) {
   const p = jwt.verify(String(t || ''), SECRET);
-  if ((p.v || 0) !== (await getV(p.uid))) throw new Error('revoked');
+  const st = await getState(p.uid);
+  if ((p.v || 0) !== st.v) throw new Error('revoked');
+  if (st.fz) throw new Error('frozen');
   return p.uid;
 }
+// IP и признаки устройства: нужны, чтобы нельзя было обойти блокировку новым аккаунтом
+const hdr = (req, n) => { const v = String(req.headers[n] || '').trim(); return /^[A-Za-z0-9_-]{8,64}$/.test(v) ? v : null; };
+const clientIp = req => String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || req.ip || '').trim().slice(0, 64);
+const fpSeen = new Map();
+function observe(req, uid) {
+  const items = [['ip', clientIp(req)], ['device', hdr(req, 'x-device')], ['hw', hdr(req, 'x-hw')], ['ua', String(req.headers['user-agent'] || '').slice(0, 200)]].filter(x => x[1]);
+  for (const [k, v] of items) {
+    const key = uid + '|' + k + '|' + v;
+    if (Date.now() - (fpSeen.get(key) || 0) < 600000) continue;
+    fpSeen.set(key, Date.now());
+    pool.query('INSERT INTO user_fp(user_id,kind,value) VALUES($1,$2,$3) ON CONFLICT(user_id,kind,value) DO UPDATE SET last_seen=now()', [uid, k, v]).catch(() => {});
+  }
+}
+setInterval(() => fpSeen.clear(), 3600 * 1000);
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const ah = f => (req, res, next) => f(req, res, next).catch(next);
 
@@ -101,13 +136,14 @@ async function sendMail(to, subject, html) {
 }
 
 async function auth(req, res, next) {
-  try { req.uid = await verifyToken((req.headers.authorization || '').slice(7)); next(); }
-  catch { bad(res, 'Войдите заново', 401); }
+  try { req.uid = await verifyToken((req.headers.authorization || '').slice(7)); observe(req, req.uid); next(); }
+  catch (e) { res.status(401).json({ error: e.message === 'frozen' ? 'Аккаунт заморожен' : 'Войдите заново', frozen: e.message === 'frozen' }); }
 }
+const adminOnly = (req, res, next) => req.uid === ADMIN_ID ? next() : bad(res, 'Нет доступа', 403);
 const isMember = async (chat, uid) => (await pool.query('SELECT 1 FROM members WHERE chat_id=$1 AND user_id=$2', [chat, uid])).rowCount > 0;
 const memberIds = async chat => (await pool.query('SELECT user_id FROM members WHERE chat_id=$1', [chat])).rows.map(r => r.user_id);
 // сообщение вместе с данными о вложении (сам файл не отдаём, его скачивают отдельно)
-const MSG_SEL = `SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at,m.edited_at,
+const MSG_SEL = `SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at,m.edited_at,m.service,
   (SELECT json_build_object('id',r.id,'name',ru.name,'text',left(r.text,120),'kind',rf.kind,'fname',rf.name) FROM messages r JOIN users ru ON ru.id=r.user_id LEFT JOIN files rf ON rf.id=r.file_id WHERE r.id=m.reply_to) AS reply,
   CASE WHEN f.id IS NULL THEN NULL ELSE json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size,'kind',f.kind,'duration',f.duration,'gone',(f.data IS NULL)) END AS file
   FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.file_id`;
@@ -133,6 +169,8 @@ app.post('/api/register', limit(5, 600000), ah(async (req, res) => {
   if (!process.env.BREVO_API_KEY) { // почта не подключена: аккаунт создаётся сразу, без кода
     const u = (await pool.query('INSERT INTO users(email,name,pass_hash) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id,email,name', [email, name, await bcrypt.hash(pw, 10)])).rows[0];
     if (!u) return bad(res, 'Этот адрес уже зарегистрирован', 409);
+    const ev = await evasionCheck(req, u);
+    if (ev) return res.status(403).json({ error: 'Аккаунт заморожен', freeze: penaltyInfo(ev) });
     return res.json({ token: sign(u), user: u });
   }
   const code = String(crypto.randomInt(100000, 1000000));
@@ -161,6 +199,8 @@ app.post('/api/verify', limit(15, 600000), ah(async (req, res) => {
   const u = (await pool.query('INSERT INTO users(email,name,pass_hash) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id,email,name', [email, p.name, p.pass_hash])).rows[0];
   await pool.query('DELETE FROM pending WHERE email=$1', [email]);
   if (!u) return bad(res, 'Этот адрес уже зарегистрирован', 409);
+  const ev = await evasionCheck(req, u);
+  if (ev) return res.status(403).json({ error: 'Аккаунт заморожен', freeze: penaltyInfo(ev) });
   res.json({ token: sign(u), user: u });
 }));
 
@@ -168,6 +208,9 @@ app.post('/api/login', limit(10, 600000), ah(async (req, res) => {
   const login = String(req.body.login || req.body.email || '').trim().toLowerCase().replace(/^@/, '');
   const u = (await pool.query('SELECT * FROM users WHERE email=$1 OR lower(username)=$1', [login])).rows[0];
   if (!u || !(await bcrypt.compare(String(req.body.password || ''), u.pass_hash))) return bad(res, 'Неверный логин или пароль', 401);
+  const fz = await activePenalty(u.id);
+  if (fz) return res.status(403).json({ error: 'Аккаунт заморожен', freeze: penaltyInfo(fz) });
+  observe(req, u.id);
   res.json({ token: sign(u), user: { id: u.id, email: u.email, name: u.name } });
 }));
 
@@ -183,7 +226,7 @@ app.get('/api/users', auth, ah(async (req, res) => {
 // Список диалогов и бесед
 app.get('/api/chats', auth, ah(async (req, res) => {
   const r = await pool.query(`
-    SELECT c.id, c.title, c.is_group,
+    SELECT c.id, c.title, c.is_group, c.avatar_v AS gav,
       (SELECT json_agg(json_build_object('id',u.id,'name',u.name,'av',u.avatar_v) ORDER BY u.id) FROM members m2 JOIN users u ON u.id=m2.user_id WHERE m2.chat_id=c.id) AS members,
       (SELECT json_build_object('id',m.id,'text',COALESCE(NULLIF(m.text,''),CASE f.kind WHEN 'image' THEN '📷 Фото' WHEN 'voice' THEN '🎤 Голосовое сообщение' WHEN 'file' THEN '📎 '||f.name ELSE '' END),'user_id',m.user_id,'created_at',m.created_at) FROM messages m LEFT JOIN files f ON f.id=m.file_id WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) AS last,
       (SELECT count(*) FROM messages m WHERE m.chat_id=c.id AND m.id>me.last_read AND m.user_id<>$1)::int AS unread
@@ -282,6 +325,7 @@ app.get('/api/profile/:ref', auth, ah(async (req, res) => {
     const b = (await pool.query('SELECT EXISTS(SELECT 1 FROM blocks WHERE user_id=$1 AND blocked_id=$2) AS me, EXISTS(SELECT 1 FROM blocks WHERE user_id=$2 AND blocked_id=$1) AS them', [req.uid, p.id])).rows[0];
     p.blocked = b.me ? 'me' : b.them ? 'them' : null;
   }
+  p.freeze = penaltyInfo(await activePenalty(p.id));
   res.json(p);
 }));
 
@@ -335,7 +379,7 @@ app.get('/api/people', auth, ah(async (req, res) => {
 const CBASE = `c.id,c.name,c.username,c.description,c.avatar_v AS av,c.owner_id,
   (SELECT count(*) FROM subscriptions s WHERE s.community_id=c.id)::int AS subscribers,
   EXISTS(SELECT 1 FROM subscriptions s WHERE s.community_id=c.id AND s.user_id=$1) AS subscribed`;
-const postSel = me => `SELECT p.id,p.community_id,p.text,p.created_at,c.name AS cname,c.avatar_v AS cav,
+const postSel = me => `SELECT p.id,p.community_id,p.text,p.removed,p.created_at,c.name AS cname,c.avatar_v AS cav,
   (SELECT count(*) FROM post_reactions r WHERE r.post_id=p.id AND r.value=1)::int AS likes,
   (SELECT count(*) FROM post_reactions r WHERE r.post_id=p.id AND r.value=-1)::int AS dislikes,
   (SELECT r.value FROM post_reactions r WHERE r.post_id=p.id AND r.user_id=${me}) AS my,
@@ -347,6 +391,7 @@ function cInput(b) {
   const t = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   const name = t(b.name, 60);
   if (name.length < 2) return { error: 'Название: минимум 2 символа' };
+  if (moderate(name + ' ' + String(b.description || ''))) return { error: 'Название или описание нарушает правила сайта' };
   const un = t(b.username, 33).replace(/^@/, '');
   if (un && (!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(un) || RESERVED.includes(un.toLowerCase()))) return { error: 'Юзернейм: 5–32 символа, латиница, цифры и «_», первая буква латинская' };
   return { name, username: un || null, description: t(b.description, 500) };
@@ -459,8 +504,11 @@ app.post('/api/community/:id/posts', auth, limit(30, 600000), ah(async (req, res
   const c = await ownCommunity(req, res); if (!c) return;
   const text = String(req.body.text || '').trim();
   if (!text || text.length > 4000) return bad(res, 'Запись пустая или длиннее 4000 символов');
-  const pid = (await pool.query('INSERT INTO posts(community_id,user_id,text) VALUES($1,$2,$3) RETURNING id', [c.id, req.uid, text])).rows[0].id;
-  res.json((await pool.query(postSel('$2') + ' WHERE p.id=$1', [pid, req.uid])).rows[0]);
+  const mod = await autoPunish(req.uid, text, 'запись в сообществе №' + c.id);
+  const pid = (await pool.query('INSERT INTO posts(community_id,user_id,text,removed) VALUES($1,$2,$3,$4) RETURNING id', [c.id, req.uid, mod ? '' : text, mod ? 'auto' : null])).rows[0].id;
+  const row = (await pool.query(postSel('$2') + ' WHERE p.id=$1', [pid, req.uid])).rows[0];
+  if (mod) row.freeze = penaltyInfo(mod.p);
+  res.json(row);
 }));
 app.post('/api/community/:id/posts/:pid/delete', auth, ah(async (req, res) => {
   const c = await ownCommunity(req, res); if (!c) return;
@@ -481,7 +529,7 @@ app.post('/api/posts/:id/react', auth, limit(120, 600000), ah(async (req, res) =
   else await pool.query('INSERT INTO post_reactions(post_id,user_id,value) VALUES($1,$2,$3) ON CONFLICT(post_id,user_id) DO UPDATE SET value=$3', [id, req.uid, v]);
   res.json((await pool.query('SELECT (SELECT count(*) FROM post_reactions WHERE post_id=$1 AND value=1)::int AS likes, (SELECT count(*) FROM post_reactions WHERE post_id=$1 AND value=-1)::int AS dislikes, (SELECT value FROM post_reactions WHERE post_id=$1 AND user_id=$2) AS my', [id, req.uid])).rows[0]);
 }));
-const CM_SEL = 'SELECT k.id,k.post_id,k.user_id,u.name,u.avatar_v AS av,k.text,k.created_at FROM comments k JOIN users u ON u.id=k.user_id';
+const CM_SEL = 'SELECT k.id,k.post_id,k.user_id,u.name,u.avatar_v AS av,k.text,k.removed,k.created_at FROM comments k JOIN users u ON u.id=k.user_id';
 app.get('/api/posts/:id/comments', auth, ah(async (req, res) => {
   const id = parseInt(req.params.id);
   if (!Number.isInteger(id)) return bad(res, 'Запись не найдена', 404);
@@ -491,8 +539,11 @@ app.post('/api/posts/:id/comments', auth, limit(60, 600000), ah(async (req, res)
   const id = parseInt(req.params.id), text = String(req.body.text || '').trim();
   if (!Number.isInteger(id) || !(await pool.query('SELECT 1 FROM posts WHERE id=$1', [id])).rowCount) return bad(res, 'Запись не найдена', 404);
   if (!text || text.length > 1000) return bad(res, 'Комментарий пустой или длиннее 1000 символов');
-  const kid = (await pool.query('INSERT INTO comments(post_id,user_id,text) VALUES($1,$2,$3) RETURNING id', [id, req.uid, text])).rows[0].id;
-  res.json((await pool.query(CM_SEL + ' WHERE k.id=$1', [kid])).rows[0]);
+  const mod = await autoPunish(req.uid, text, 'комментарий к записи №' + id);
+  const kid = (await pool.query('INSERT INTO comments(post_id,user_id,text,removed) VALUES($1,$2,$3,$4) RETURNING id', [id, req.uid, mod ? '' : text, mod ? 'auto' : null])).rows[0].id;
+  const row = (await pool.query(CM_SEL + ' WHERE k.id=$1', [kid])).rows[0];
+  if (mod) row.freeze = penaltyInfo(mod.p);
+  res.json(row);
 }));
 // удалить комментарий может автор или владелец сообщества
 app.post('/api/comments/:id/delete', auth, ah(async (req, res) => {
@@ -529,6 +580,89 @@ app.get('/api/online', auth, ah(async (req, res) => {
   if (!ids.length) return res.json([]);
   res.json((await pool.query(`SELECT u.id FROM users u WHERE u.id=ANY($1::int[]) AND (u.id=$2 OR u.show_online='all' OR (u.show_online='friends' AND EXISTS(SELECT 1 FROM friends f WHERE f.user_id=u.id AND f.friend_id=$2)))`, [ids, req.uid])).rows.map(r => r.id));
 }));
+
+// ---------- модерация: наказания, автоматика, жалобы ----------
+function penaltyInfo(p) {
+  return p ? { id: p.id, kind: p.kind, pending: !!p.pending, auto: !!p.auto, by: p.auto ? 'auto' : 'admin', reason: p.reason, created_at: p.created_at, ends_at: p.ends_at, lifted_at: p.lifted_at || null, evasion: !!p.evasion } : null;
+}
+async function applyPenalty({ uid, kind, minutes, reason, evidence, byAdmin, auto, pending, evasion }) {
+  if (uid === ADMIN_ID) return null;
+  const ends = kind === 'freeze' && !pending ? new Date(Date.now() + minutes * 60000) : null;
+  const p = (await pool.query('INSERT INTO penalties(user_id,kind,reason,evidence,by_admin,auto,pending,evasion,ends_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+    [uid, kind, reason, evidence || null, byAdmin || null, !!auto, !!pending, !!evasion, ends])).rows[0];
+  const v = (await pool.query('UPDATE users SET token_v=token_v+1 WHERE id=$1 RETURNING token_v', [uid])).rows[0].token_v; // все сессии сбрасываются
+  vcache.set(uid, { v, t: Date.now(), fz: p });
+  closeSockets(uid);
+  broadcast({ type: 'freeze', id: uid, on: true });
+  return p;
+}
+async function liftPenalties(uid, by) {
+  await pool.query('UPDATE penalties SET lifted_at=now(), lifted_by=$2 WHERE user_id=$1 AND lifted_at IS NULL', [uid, by || null]);
+  vcache.delete(uid);
+  broadcast({ type: 'freeze', id: uid, on: false });
+}
+async function evasionCheck(req, u) {
+  observe(req, u.id);
+  const vals = [['ip', clientIp(req)], ['device', hdr(req, 'x-device')], ['hw', hdr(req, 'x-hw')]].filter(x => x[1]);
+  if (!vals.length) return null;
+  const hit = (await pool.query(`SELECT kind FROM net_bans WHERE (kind,value) IN (${vals.map((_, i) => `($${i * 2 + 1},$${i * 2 + 2})`).join(',')})`, vals.flat())).rows.map(r => r.kind);
+  if (!hit.length) return null;
+  const names = { ip: 'IP-адреса', device: 'браузера', hw: 'устройства' };
+  const p = await applyPenalty({ uid: u.id, kind: 'ban', auto: true, evasion: true, reason: 'Обход блокировки: регистрация с заблокированного ' + hit.map(k => names[k]).join(', ') + '. Аккаунт будет удалён через час.' });
+  await pool.query("UPDATE users SET delete_at=now()+interval '1 hour' WHERE id=$1", [u.id]);
+  return p;
+}
+
+// Автомодерация: мат в записях и комментариях сообществ
+const LAT = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у', '0': 'о', '3': 'з', '@': 'а' };
+const L = '[а-я]*';
+const PAT = [
+  [3, new RegExp('^(на|по|ни|о|за|до|вы|от|раз|рас|при|пре|под)?ху(й|и|е|я|ю)' + L + '$')],
+  [3, new RegExp('^' + L + 'пизд' + L + '$')],
+  [3, new RegExp('^(за|вы|по|на|от|раз|объ|под|при|до|пере|недо|у|про)?еб(а|у|и|е|ы|ну|ят|ал|ан|ли|ло|ть|ут|ис|нь|ля)' + L + '$')],
+  [3, new RegExp('^(за|вы|по|рас|от)?бля(д|т)' + L + '$')],
+  [3, /^(бля|блять|блеат[а-я]*)$/],
+  [3, new RegExp('^(за|вы|по|рас|на|от)?(пидор|пидар|пидр|педик)' + L + '$')],
+  [3, new RegExp('^(гондон|залуп|мудак|мудил|мудозвон|шлюх|шалав|дроч|долбоеб|еблан)' + L + '$')],
+  [2, new RegExp('^(сука|суки|суку|суке|сукой|сучк' + L + '|сучар' + L + ')$')],
+  [1, new RegExp('^(говн|дерьм|жоп|сран|срат|дебил|идиот|сволоч|придур|ублюд)' + L + '$')],
+  [1, /^(лох|лохи|чмо|тварь|твари|падла|падлюка|урод|уроды)$/],
+];
+const HEAVY_RE = /^(нигг?ер[а-я]*|чурк[а-я]*|черномаз[а-я]*|узкоглаз[а-я]*|жид(ы|а|у|ов|ам|ами|е)?|хач(и|ей|ам|а|у)?)$/;
+const THREAT_RE = /(^| )(убью (тебя|вас|его|ее|их|всех)|убей себя|убейся|сдохни|сдохните|повесься|вскройся|выпей яд|найду и убью|зарежу (тебя|вас)|удавись)( |$)/;
+let CUSTOM = new Map(); // слова, добавленные администратором
+const norm = t => String(t).toLowerCase().replace(/ё/g, 'е').replace(/[a-z0-9@]/g, c => LAT[c] || c);
+async function loadWords() {
+  try { CUSTOM = new Map((await pool.query('SELECT word,weight FROM bad_words')).rows.map(r => [r.word, r.weight])); } catch (e) { console.error('words:', e.message); }
+}
+function moderate(text) {
+  const n = norm(text).replace(/(.)\1+/g, '$1'); // «хуууй» -> «хуй»
+  let score = 0, heavy = false; const hits = [];
+  for (const t of n.split(/[^а-яa-z]+/).filter(Boolean)) {
+    if (CUSTOM.has(t)) { const w = CUSTOM.get(t); if (w >= 10) heavy = true; else score += w; hits.push(t); continue; }
+    if (HEAVY_RE.test(t)) { heavy = true; hits.push(t); continue; }
+    for (const [w, re] of PAT) if (re.test(t)) { score += w; hits.push(t); break; }
+  }
+  if (THREAT_RE.test(' ' + n.replace(/[^а-я]+/g, ' ').trim() + ' ')) { heavy = true; hits.push('угроза'); }
+  return score || heavy ? { score, heavy, hits } : null;
+}
+const minutesFor = s => s <= 1 ? 20 : s === 2 ? 30 : s === 3 ? 45 : s <= 5 ? 60 : s <= 8 ? 75 : 90;
+async function autoPunish(uid, text, where) {
+  if (uid === ADMIN_ID) return null;
+  const r = moderate(text);
+  if (!r) return null;
+  const evidence = `[${where}] ${text}`.slice(0, 300);
+  if (r.heavy) return { p: await applyPenalty({ uid, kind: 'freeze', pending: true, auto: true, evidence, reason: 'Тяжёлое нарушение правил (автоматически): заморозка до решения администратора' }), pending: true };
+  const minutes = minutesFor(r.score);
+  return { p: await applyPenalty({ uid, kind: 'freeze', minutes, auto: true, evidence, reason: 'Нецензурная лексика в сообществе (автоматически)' }), minutes };
+}
+async function modJob() {
+  try {
+    const r = await pool.query("UPDATE penalties SET expired_notified=true WHERE kind='freeze' AND NOT pending AND lifted_at IS NULL AND ends_at<=now() AND NOT expired_notified RETURNING user_id");
+    for (const x of r.rows) { vcache.delete(x.user_id); broadcast({ type: 'freeze', id: x.user_id, on: false }); }
+    await pool.query('DELETE FROM users WHERE delete_at IS NOT NULL AND delete_at<now()'); // вторые аккаунты, обходящие блокировку
+  } catch (e) { console.error('modJob:', e.message); }
+}
 
 // ---------- приватность, блокировки ----------
 async function dmGuard(uid, otherId, start) {
@@ -820,6 +954,211 @@ app.post('/api/push/unsubscribe', auth, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- беседы: название и фото могут менять все участники ----------
+async function serviceMsg(cid, uid, text) {
+  const mid = (await pool.query('INSERT INTO messages(chat_id,user_id,text,service) VALUES($1,$2,$3,true) RETURNING id', [cid, uid, text])).rows[0].id;
+  push(await memberIds(cid), { type: 'message', chat_id: cid, message: (await pool.query(MSG_SEL + ' WHERE m.id=$1', [mid])).rows[0] });
+}
+async function groupMember(req, res) {
+  const cid = parseInt(req.params.id);
+  const c = Number.isInteger(cid) ? (await pool.query('SELECT id,is_group FROM chats WHERE id=$1', [cid])).rows[0] : null;
+  if (!c || !c.is_group || !(await isMember(cid, req.uid))) { bad(res, 'Нет доступа', 403); return null; }
+  return cid;
+}
+app.post('/api/chats/:id/title', auth, limit(20, 600000), ah(async (req, res) => {
+  const cid = await groupMember(req, res); if (!cid) return;
+  const title = String(req.body.title || '').trim().slice(0, 60);
+  if (!title) return bad(res, 'Введите название');
+  if (moderate(title)) return bad(res, 'Название нарушает правила сайта');
+  await pool.query('UPDATE chats SET title=$1 WHERE id=$2', [title, cid]);
+  await serviceMsg(cid, req.uid, 'изменил(а) название беседы на «' + title + '»');
+  push(await memberIds(cid), { type: 'chat', chat_id: cid });
+  res.json({ ok: true });
+}));
+app.post('/api/chats/:id/avatar', auth, limit(20, 600000), express.raw({ type: 'image/jpeg', limit: '200kb' }), ah(async (req, res) => {
+  const cid = await groupMember(req, res); if (!cid) return;
+  const b = req.body;
+  if (!Buffer.isBuffer(b) || b.length < 100 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return bad(res, 'Нужна картинка JPEG');
+  await pool.query('UPDATE chats SET avatar=$1, avatar_v=$2 WHERE id=$3', [b, Date.now(), cid]);
+  await serviceMsg(cid, req.uid, 'изменил(а) фото беседы');
+  push(await memberIds(cid), { type: 'chat', chat_id: cid });
+  res.json({ ok: true });
+}));
+app.post('/api/chats/:id/avatar/delete', auth, ah(async (req, res) => {
+  const cid = await groupMember(req, res); if (!cid) return;
+  await pool.query('UPDATE chats SET avatar=NULL, avatar_v=NULL WHERE id=$1', [cid]);
+  await serviceMsg(cid, req.uid, 'удалил(а) фото беседы');
+  push(await memberIds(cid), { type: 'chat', chat_id: cid });
+  res.json({ ok: true });
+}));
+app.get('/api/chat-avatar/:id', ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  const r = Number.isInteger(id) ? (await pool.query('SELECT avatar FROM chats WHERE id=$1', [id])).rows[0] : null;
+  if (!r || !r.avatar) return res.status(404).end();
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }).send(r.avatar);
+}));
+
+// ---------- заморозки: публичная часть ----------
+app.get('/api/frozen', auth, ah(async (req, res) => {
+  res.json((await pool.query(`SELECT DISTINCT ON (p.user_id) p.user_id AS id,p.kind,p.pending,p.auto,p.ends_at FROM penalties p WHERE ${ACTIVE} ORDER BY p.user_id,(p.kind='ban') DESC,p.id DESC`)).rows);
+}));
+app.get('/api/freeze/:uid', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.uid);
+  res.json(Number.isInteger(id) ? penaltyInfo(await activePenalty(id)) : null);
+}));
+app.get('/api/penalties/:uid', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.uid);
+  if (!Number.isInteger(id)) return bad(res, 'Неверный запрос');
+  const rows = (await pool.query('SELECT * FROM penalties WHERE user_id=$1 ORDER BY id DESC LIMIT 100', [id])).rows;
+  res.json(rows.map(r => Object.assign(penaltyInfo(r), req.uid === ADMIN_ID ? { evidence: r.evidence } : {})));
+}));
+// апелляция: подаётся со страницы входа по почте и паролю
+app.post('/api/appeal', limit(5, 3600000), ah(async (req, res) => {
+  const login = String(req.body.login || '').trim().toLowerCase().replace(/^@/, '');
+  const u = (await pool.query('SELECT * FROM users WHERE email=$1 OR lower(username)=$1', [login])).rows[0];
+  if (!u || !(await bcrypt.compare(String(req.body.password || ''), u.pass_hash))) return bad(res, 'Неверный логин или пароль', 401);
+  const fz = await activePenalty(u.id);
+  if (!fz) return bad(res, 'Аккаунт не заморожен');
+  if (fz.evasion) return bad(res, 'Для этого нарушения апелляция недоступна');
+  const text = String(req.body.text || '').trim().slice(0, 1000);
+  if (text.length < 10) return bad(res, 'Опишите ситуацию подробнее (минимум 10 символов)');
+  if ((await pool.query("SELECT 1 FROM appeals WHERE penalty_id=$1 AND status='new'", [fz.id])).rowCount) return bad(res, 'Апелляция уже подана и ждёт рассмотрения');
+  await pool.query('INSERT INTO appeals(user_id,penalty_id,text) VALUES($1,$2,$3)', [u.id, fz.id, text]);
+  res.json({ ok: true });
+}));
+app.post('/api/reports', auth, limit(20, 600000), ah(async (req, res) => {
+  const kind = String(req.body.kind), id = parseInt(req.body.id), reason = String(req.body.reason || '').trim().slice(0, 300);
+  if (!['user', 'post', 'comment'].includes(kind) || !Number.isInteger(id)) return bad(res, 'Неверный запрос');
+  const q = { user: 'SELECT id AS o FROM users WHERE id=$1', post: 'SELECT user_id AS o FROM posts WHERE id=$1', comment: 'SELECT user_id AS o FROM comments WHERE id=$1' }[kind];
+  const owner = ((await pool.query(q, [id])).rows[0] || {}).o;
+  if (!owner) return bad(res, 'Не найдено', 404);
+  if (owner === req.uid) return bad(res, 'Нельзя пожаловаться на себя');
+  if (!(await pool.query("SELECT 1 FROM reports WHERE reporter_id=$1 AND kind=$2 AND target_id=$3 AND status='new'", [req.uid, kind, id])).rowCount)
+    await pool.query('INSERT INTO reports(reporter_id,kind,target_id,user_id,reason) VALUES($1,$2,$3,$4,$5)', [req.uid, kind, id, owner, reason]);
+  res.json({ ok: true });
+}));
+
+// ---------- модерация: только администратор (аккаунт с id 1) ----------
+const adm = [auth, adminOnly];
+app.get('/api/admin/summary', adm, ah(async (req, res) => {
+  res.json((await pool.query("SELECT (SELECT count(*) FROM penalties p WHERE p.pending AND p.lifted_at IS NULL)::int AS pending, (SELECT count(*) FROM appeals WHERE status='new')::int AS appeals, (SELECT count(*) FROM reports WHERE status='new')::int AS reports")).rows[0]);
+}));
+app.get('/api/admin/find', adm, ah(async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) return res.json([]);
+  const sel = `SELECT u.id,u.name,u.username,u.status,u.avatar_v AS av, EXISTS(SELECT 1 FROM penalties p WHERE p.user_id=u.id AND ${ACTIVE}) AS frozen FROM users u`;
+  if (/^\d{1,9}$/.test(q)) return res.json((await pool.query(sel + ' WHERE u.id=$1', [parseInt(q)])).rows);
+  res.json((await pool.query(sel + ' WHERE lower(u.name) LIKE $1 OR lower(u.username) LIKE $1 ORDER BY lower(u.name) LIMIT 20', ['%' + q.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%'])).rows);
+}));
+app.get('/api/admin/user/:id', adm, ah(async (req, res) => {
+  const id = parseInt(req.params.id);
+  const user = Number.isInteger(id) ? (await pool.query('SELECT id,name,username,email,created_at,last_seen FROM users WHERE id=$1', [id])).rows[0] : null;
+  if (!user) return bad(res, 'Пользователь не найден', 404);
+  const fp = (await pool.query('SELECT f.kind,f.value,f.last_seen,(SELECT count(DISTINCT o.user_id) FROM user_fp o WHERE o.kind=f.kind AND o.value=f.value AND o.user_id<>f.user_id)::int AS shared FROM user_fp f WHERE f.user_id=$1 ORDER BY f.last_seen DESC LIMIT 60', [id])).rows;
+  const penalties = (await pool.query('SELECT * FROM penalties WHERE user_id=$1 ORDER BY id DESC LIMIT 100', [id])).rows;
+  res.json({ user, fp, penalties: penalties.map(p => Object.assign(penaltyInfo(p), { evidence: p.evidence })), active: penaltyInfo(await activePenalty(id)) });
+}));
+app.post('/api/admin/punish', adm, ah(async (req, res) => {
+  const id = parseInt(req.body.id);
+  if (!Number.isInteger(id) || id === ADMIN_ID) return bad(res, 'Нельзя наказать этого пользователя');
+  if (!(await pool.query('SELECT 1 FROM users WHERE id=$1', [id])).rowCount) return bad(res, 'Пользователь не найден', 404);
+  const net = req.body.net || {}, kinds = ['ip', 'device', 'hw'].filter(k => net[k]);
+  const reason = String(req.body.reason || '').trim().slice(0, 300) || 'Нарушение правил сайта';
+  const type = req.body.type === 'ban' || kinds.length ? 'ban' : 'freeze';
+  let minutes = 0;
+  if (type === 'freeze') {
+    const val = parseFloat(req.body.value), mult = ({ minutes: 1, hours: 60, days: 1440 })[req.body.unit];
+    if (!(val > 0) || !mult) return bad(res, 'Укажите срок заморозки');
+    minutes = Math.round(val * mult);
+    if (minutes < 1 || minutes > 1440 * 3650) return bad(res, 'Срок: от 1 минуты до 10 лет');
+  }
+  const found = [];
+  for (const k of kinds) {
+    const r = (await pool.query('SELECT value FROM user_fp WHERE user_id=$1 AND kind=$2 ORDER BY last_seen DESC LIMIT 1', [id, k])).rows[0];
+    if (!r) return bad(res, 'Нет данных у этого пользователя: ' + ({ ip: 'IP-адрес', device: 'браузер', hw: 'устройство' })[k] + '. Он должен зайти на сайт хотя бы раз.');
+    found.push([k, r.value]);
+  }
+  for (const [k, v] of found) await pool.query('INSERT INTO net_bans(kind,value,user_id) VALUES($1,$2,$3) ON CONFLICT(kind,value) DO NOTHING', [k, v, id]);
+  const p = await applyPenalty({ uid: id, kind: type, minutes, reason, byAdmin: ADMIN_ID });
+  res.json({ ok: true, penalty: penaltyInfo(p) });
+}));
+app.post('/api/admin/lift', adm, ah(async (req, res) => {
+  const id = parseInt(req.body.id);
+  if (!Number.isInteger(id)) return bad(res, 'Неверный запрос');
+  await liftPenalties(id, ADMIN_ID);
+  if (req.body.net) await pool.query('DELETE FROM net_bans WHERE user_id=$1', [id]);
+  res.json({ ok: true });
+}));
+app.post('/api/admin/clear', adm, ah(async (req, res) => {
+  const id = parseInt(req.body.id);
+  if (!Number.isInteger(id)) return bad(res, 'Неверный запрос');
+  await liftPenalties(id, ADMIN_ID);
+  await pool.query('DELETE FROM penalties WHERE user_id=$1', [id]);
+  await pool.query('DELETE FROM net_bans WHERE user_id=$1', [id]);
+  res.json({ ok: true });
+}));
+app.get('/api/admin/pending', adm, ah(async (req, res) => {
+  res.json((await pool.query('SELECT p.id,p.user_id,p.reason,p.evidence,p.created_at,u.name FROM penalties p JOIN users u ON u.id=p.user_id WHERE p.pending AND p.lifted_at IS NULL ORDER BY p.id DESC')).rows);
+}));
+app.post('/api/admin/pending/confirm', adm, ah(async (req, res) => {
+  const r = await pool.query("UPDATE penalties SET kind='ban', pending=false, reason=reason||' (подтверждено администратором)' WHERE id=$1 AND pending AND lifted_at IS NULL RETURNING user_id", [parseInt(req.body.id) || 0]);
+  if (!r.rowCount) return bad(res, 'Не найдено', 404);
+  vcache.delete(r.rows[0].user_id); broadcast({ type: 'freeze', id: r.rows[0].user_id, on: true });
+  res.json({ ok: true });
+}));
+app.post('/api/admin/pending/cancel', adm, ah(async (req, res) => {
+  const r = await pool.query('UPDATE penalties SET lifted_at=now(), lifted_by=$2 WHERE id=$1 AND pending AND lifted_at IS NULL RETURNING user_id', [parseInt(req.body.id) || 0, ADMIN_ID]);
+  if (!r.rowCount) return bad(res, 'Не найдено', 404);
+  vcache.delete(r.rows[0].user_id); broadcast({ type: 'freeze', id: r.rows[0].user_id, on: false });
+  res.json({ ok: true });
+}));
+app.get('/api/admin/appeals', adm, ah(async (req, res) => {
+  res.json((await pool.query("SELECT a.id,a.user_id,a.text,a.created_at,u.name,p.kind,p.pending,p.auto,p.reason,p.ends_at FROM appeals a JOIN users u ON u.id=a.user_id JOIN penalties p ON p.id=a.penalty_id WHERE a.status='new' ORDER BY a.id")).rows);
+}));
+app.post('/api/admin/appeals/decide', adm, ah(async (req, res) => {
+  const a = (await pool.query("SELECT user_id FROM appeals WHERE id=$1 AND status='new'", [parseInt(req.body.id) || 0])).rows[0];
+  if (!a) return bad(res, 'Не найдено', 404);
+  if (req.body.accept) await liftPenalties(a.user_id, ADMIN_ID);
+  await pool.query('UPDATE appeals SET status=$2, decided_at=now() WHERE id=$1', [parseInt(req.body.id), req.body.accept ? 'accepted' : 'rejected']);
+  res.json({ ok: true });
+}));
+app.get('/api/admin/reports', adm, ah(async (req, res) => {
+  const rows = (await pool.query("SELECT r.id,r.kind,r.target_id,r.user_id,r.reason,r.created_at,ru.name AS reporter,u.name AS target FROM reports r JOIN users ru ON ru.id=r.reporter_id LEFT JOIN users u ON u.id=r.user_id WHERE r.status='new' ORDER BY r.id DESC LIMIT 100")).rows;
+  for (const r of rows) {
+    if (r.kind === 'post') r.excerpt = ((await pool.query('SELECT left(text,200) AS t FROM posts WHERE id=$1', [r.target_id])).rows[0] || {}).t;
+    if (r.kind === 'comment') r.excerpt = ((await pool.query('SELECT left(text,200) AS t FROM comments WHERE id=$1', [r.target_id])).rows[0] || {}).t;
+  }
+  res.json(rows);
+}));
+app.post('/api/admin/reports/close', adm, ah(async (req, res) => {
+  await pool.query("UPDATE reports SET status='closed' WHERE id=$1", [parseInt(req.body.id) || 0]);
+  res.json({ ok: true });
+}));
+app.get('/api/admin/active', adm, ah(async (req, res) => {
+  const pens = (await pool.query(`SELECT p.id,p.user_id,u.name,p.kind,p.pending,p.auto,p.reason,p.created_at,p.ends_at FROM penalties p JOIN users u ON u.id=p.user_id WHERE ${ACTIVE} ORDER BY p.id DESC LIMIT 200`)).rows;
+  const nets = (await pool.query('SELECT n.id,n.kind,n.value,n.user_id,n.created_at,u.name FROM net_bans n LEFT JOIN users u ON u.id=n.user_id ORDER BY n.id DESC LIMIT 200')).rows;
+  res.json({ pens, nets });
+}));
+app.post('/api/admin/netban/remove', adm, ah(async (req, res) => {
+  await pool.query('DELETE FROM net_bans WHERE id=$1', [parseInt(req.body.id) || 0]);
+  res.json({ ok: true });
+}));
+app.get('/api/admin/words', adm, ah(async (req, res) => {
+  res.json((await pool.query('SELECT word,weight FROM bad_words ORDER BY word')).rows);
+}));
+app.post('/api/admin/words/add', adm, ah(async (req, res) => {
+  const w = norm(String(req.body.word || '').trim()).replace(/(.)\1+/g, '$1').replace(/[^а-яa-z]/g, '').slice(0, 40), weight = parseInt(req.body.weight);
+  if (w.length < 2 || ![1, 3, 10].includes(weight)) return bad(res, 'Неверное слово или тяжесть');
+  await pool.query('INSERT INTO bad_words(word,weight) VALUES($1,$2) ON CONFLICT(word) DO UPDATE SET weight=$2', [w, weight]);
+  await loadWords();
+  res.json({ ok: true });
+}));
+app.post('/api/admin/words/remove', adm, ah(async (req, res) => {
+  await pool.query('DELETE FROM bad_words WHERE word=$1', [String(req.body.word || '')]);
+  await loadWords();
+  res.json({ ok: true });
+}));
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.use((err, req, res, next) => {
   if (err.status && err.status < 500) return bad(res, err.status === 413 ? 'Слишком большой запрос' : 'Неверный запрос', err.status);
@@ -876,6 +1215,8 @@ async function cleanup() {
 }
 pool.query(SCHEMA).then(async () => {
   await initPush();
+  await loadWords();
+  modJob(); setInterval(modJob, 60 * 1000);
   cleanup(); setInterval(cleanup, 10 * 60 * 1000);
   server.listen(PORT, () => console.log(APP_NAME + ' запущен на порту ' + PORT));
 }).catch(e => { console.error('Не удалось подключиться к базе:', e.message); process.exit(1); });
