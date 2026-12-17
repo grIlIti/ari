@@ -120,7 +120,7 @@ img.av{object-fit:cover;background:#dfe5ec}
  .page{padding:0 8px}
  body.on-im:not(.inchat) .burger{display:flex}
  body:not(.on-im) .navback{display:flex}
- .top #meName,.top #logout,.top #notifBtn{display:none}
+ .top #meName,.top #logout,.top #instBtn{display:none}
  .pg{flex-direction:column}.pg-l,.pg-r{width:100%}
  .bigav{max-width:240px;margin:0 auto}.info i{width:105px}
 }
@@ -193,6 +193,20 @@ img.av{object-fit:cover;background:#dfe5ec}
 .quote{border-left:3px solid var(--blue);padding:2px 8px;margin:4px 0;background:#f2f6fa;border-radius:3px;font-size:12px;cursor:pointer}
 .quote b{display:block;color:var(--lk)}.quote span{color:var(--mu);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
 .m.flash{background:#fff7d6}.m{transition:background .6s}.m.real{cursor:pointer}
+em:empty{display:none!important}
+.fz{cursor:pointer;margin-left:4px;font-size:.9em}
+.top #meAv{display:inline-flex;align-items:center}.top #meAv .av{width:28px;height:28px;font-size:12px}
+.mini{border:0;background:#eef1f5;border-radius:12px;padding:3px 10px;font:inherit;font-size:12px;color:var(--mu);cursor:pointer;margin-right:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.pill{border:0;border-radius:14px;padding:5px 12px;background:#eef1f5;color:var(--mu);cursor:pointer;font:inherit}.pill.on{background:var(--blue);color:#fff}
+.gbox{background:#f4f7fb;border-radius:6px;padding:8px 12px;margin-top:8px}.gbox b{display:block;color:var(--lk);margin-bottom:2px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
+.ib2{background:#fff;border-radius:8px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:16px}
+.ibh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.ibh button{border:0;background:none;font-size:18px;cursor:pointer;color:var(--mu)}
+.pen{border-top:1px solid var(--line);padding:8px 0}.pen:first-child{border-top:0}
+.rules{font-size:13px}.rules ol{padding-left:20px;margin:6px 0}.rules li{margin:6px 0}
+#frz{margin-top:12px;padding:10px;background:#eef3f8;border-radius:6px}
+.adm label{display:flex;gap:6px;align-items:center;margin:4px 0}
+.arow{border-top:1px solid var(--line);padding:8px 0}.arow .small{overflow-wrap:anywhere}.arow code{font-size:12px}
 :focus-visible{outline:2px solid #6b9ad0;outline-offset:1px}
 @media (max-width:760px){
  .menu{display:none}.layout{padding-left:0;padding-right:0;padding-bottom:0}.main{border-radius:0}
@@ -208,16 +222,16 @@ img.av{object-fit:cover;background:#dfe5ec}
   <h1 data-app></h1><p>Общайтесь с друзьями</p>
   <div class="tabs" id="tabs"><button class="on" data-t="login">Вход</button><button data-t="reg">Регистрация</button></div>
   <form id="fLogin"><input class="inp" id="lEmail" type="text" placeholder="Почта или @юзернейм" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required><input class="inp" id="lPw" type="password" placeholder="Пароль" autocomplete="current-password" required><button class="btn">Войти</button></form>
-  <form id="fReg" hidden><input class="inp" id="rName" placeholder="Ваше имя" maxlength="40" autocomplete="name" required><input class="inp" id="rEmail" type="email" placeholder="Почта" autocomplete="email" required><input class="inp" id="rPw" type="password" placeholder="Пароль (от 8 символов)" minlength="8" autocomplete="new-password" required><input class="inp" id="rInv" placeholder="Пригласительное слово" autocomplete="off" hidden><button class="btn" id="rBtn">Зарегистрироваться</button></form>
+  <form id="fReg" hidden><input class="inp" id="rName" placeholder="Ваше имя" maxlength="40" autocomplete="name" required><input class="inp" id="rEmail" type="email" placeholder="Почта" autocomplete="email" required><input class="inp" id="rPw" type="password" placeholder="Пароль (от 8 символов)" minlength="8" autocomplete="new-password" required><input class="inp" id="rInv" placeholder="Пригласительное слово" autocomplete="off" hidden><button class="btn" id="rBtn">Зарегистрироваться</button><div class="small">Регистрируясь, вы принимаете <a id="rulesLink" style="color:var(--lk);cursor:pointer">правила сайта</a></div></form>
   <form id="fCode" hidden><p class="small" id="codeHint"></p><input class="inp" id="cCode" inputmode="numeric" maxlength="6" placeholder="Код из письма" autocomplete="one-time-code" required><button class="btn">Подтвердить</button><button type="button" class="btn ghost" id="codeBack">Назад</button></form>
-  <div id="err" role="alert"></div>
+  <div id="err" role="alert"></div><div id="frz" hidden><div id="frzt" class="small" style="color:var(--tx)"></div><div id="apForm" style="margin-top:8px"><textarea class="inp" id="apT" rows="3" maxlength="1000" placeholder="Апелляция: объясните, почему наказание нужно снять (от 10 символов)"></textarea><button class="btn" id="apS" type="button" style="margin-top:6px">Подать апелляцию</button><div id="apM" class="small" style="margin-top:6px"></div></div></div>
  </div>
 </div>
 
 <div id="app" hidden>
- <div class="top"><div class="in"><button class="navback" id="navback" aria-label="К сообщениям"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="logo" data-app></span><span class="sp"></span><span id="meName" class="lnk"></span><a id="notifBtn" hidden>Включить уведомления</a><a id="logout">Выйти</a><button class="burger" id="burger" aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+ <div class="top"><div class="in"><button class="navback" id="navback" aria-label="К сообщениям"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span class="logo" data-app></span><span class="sp"></span><span id="meAv" class="lnk"></span><span id="meName" class="lnk"></span><a id="instBtn" hidden>Установить приложение</a><a id="logout">Выйти</a><button class="burger" id="burger" aria-label="Меню"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
  <div class="layout">
-  <nav class="menu"><div data-go="me">Моя страница</div><div data-go="news">Новости</div><div data-go="im">Сообщения <em id="tot"></em></div><div data-go="people">Люди</div><div data-go="friends">Друзья <em class="frb"></em></div><div data-go="communities">Сообщества</div><div data-go="settings">Настройки</div></nav>
+  <nav class="menu"><div data-go="me">Моя страница</div><div data-go="news">Новости</div><div data-go="im">Сообщения <em id="tot"></em></div><div data-go="people">Люди</div><div data-go="friends">Друзья <em class="frb"></em></div><div data-go="communities">Сообщества</div><div data-go="settings">Настройки</div><div data-go="admin" id="mAdmin" hidden>Наказать <em class="adb"></em></div></nav>
   <div class="main" id="main">
    <div class="list"><div class="lh"><input class="inp" id="q" placeholder="Поиск" autocomplete="off"><button class="plus" id="new" title="Новый диалог или беседа" aria-label="Новый диалог или беседа">+</button></div><div class="rows" id="rows"></div></div>
    <div class="chat" id="chat"><div class="empty big">Выберите диалог</div></div>
@@ -226,7 +240,7 @@ img.av{object-fit:cover;background:#dfe5ec}
  </div>
 </div>
 
-<div class="drawer" id="drawer" hidden><div class="dbg" id="dbg"></div><nav class="dp"><div class="dn" id="dName"></div><a data-go="me">Моя страница</a><a data-go="im">Сообщения<em class="totb"></em></a><a data-go="people">Люди</a><a data-go="friends">Друзья<em class="frb"></em></a><a data-go="communities">Сообщества</a><a data-go="news">Новости</a><a data-go="settings">Настройки</a><a id="dNotif" hidden>Включить уведомления</a><a id="dInstall" hidden>Установить приложение</a><div class="small" id="dIos" hidden style="padding:8px 18px">Чтобы поставить на экран: «Поделиться» → «На экран Домой»</div><a id="dLogout">Выйти</a></nav></div>
+<div class="drawer" id="drawer" hidden><div class="dbg" id="dbg"></div><nav class="dp"><div class="dn" id="dName"></div><a data-go="me">Моя страница</a><a data-go="im">Сообщения<em class="totb"></em></a><a data-go="people">Люди</a><a data-go="friends">Друзья<em class="frb"></em></a><a data-go="communities">Сообщества</a><a data-go="news">Новости</a><a data-go="settings">Настройки</a><a data-go="admin" id="dAdmin" hidden>Наказать<em class="adb"></em></a><a id="dInstall" hidden>Установить приложение</a><a id="dLogout">Выйти</a></nav></div>
 
 <div id="modal" hidden><div class="mb">
  <h3>Новое сообщение</h3>
@@ -239,24 +253,33 @@ img.av{object-fit:cover;background:#dfe5ec}
  <div class="mf"><button class="btn ghost" id="mCancel">Отмена</button><button class="btn" id="mGo" disabled>Создать</button></div>
 </div></div>
 
+<div id="info" class="ov" hidden><div class="ib2"><div class="ibh"><b id="ibt"></b><button id="ibx" aria-label="Закрыть">✕</button></div><div id="ibb"></div></div></div>
 <div id="view" hidden><img alt=""></div>
 
 <script>
 const $=s=>document.querySelector(s);
 const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null,onl:new Set(),seq:0,more:{},drafts:{},typ:{},lt:0};
+const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null,onl:new Set(),seq:0,more:{},drafts:{},typ:{},lt:0,fz:new Map(),guide:null};
 const APP_NAME='Ари Мессенджер';
 const COL=['#7a9cc6','#c68a7a','#8cc07a','#b07ac6','#c6b47a','#7ac6bf','#c67a9d'];
 const onl=id=>S.onl.has(id);
-const av=(n,id,v,noDot)=>{const i=v?`<img class="av" src="/api/avatar/${id}?v=${v}" alt="">`:`<div class="av" style="background:${COL[id%COL.length]}">${E(((n||'?').trim()[0]||'?').toUpperCase())}</div>`;return noDot?i:`<span class="avw${onl(id)?' onl':''}" data-ou="${id}">${i}</span>`};
+const av=(n,id,v,noDot)=>{const i=(!noDot&&S.fz.has(id))?'<img class="av" src="/frozen.png" alt="">':v?`<img class="av" src="/api/avatar/${id}?v=${v}" alt="">`:`<div class="av" style="background:${COL[id%COL.length]}">${E(((n||'?').trim()[0]||'?').toUpperCase())}</div>`;return noDot?i:`<span class="avw${onl(id)?' onl':''}" data-ou="${id}">${i}</span>`};
 const p2=x=>String(x).padStart(2,'0');
 const tm=s=>{const d=new Date(s),n=new Date();return d.toDateString()===n.toDateString()?p2(d.getHours())+':'+p2(d.getMinutes()):p2(d.getDate())+'.'+p2(d.getMonth()+1)};
 
-async function api(p,body){
-  const r=await fetch('/api'+p,{method:body?'POST':'GET',headers:Object.assign({'content-type':'application/json'},S.token?{authorization:'Bearer '+S.token}:{}),body:body?JSON.stringify(body):undefined});
+// постоянный номер браузера и «отпечаток железа»: нужны, чтобы нельзя было обойти блокировку
+const DEV=(()=>{const ck=(document.cookie.match(/(?:^|; )ari_dev=([^;]+)/)||[])[1];let d=store.get('ari_dev')||ck;
+  if(!d){d=((crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now())).replace(/-/g,'')}
+  store.set('ari_dev',d);try{document.cookie='ari_dev='+d+';max-age=315360000;path=/;SameSite=Lax'}catch(e){}return d})();
+let HW='';
+(async()=>{const p=[navigator.hardwareConcurrency,navigator.deviceMemory,Math.max(screen.width,screen.height)+'x'+Math.min(screen.width,screen.height),screen.colorDepth,devicePixelRatio,navigator.platform];
+  try{const c=document.createElement('canvas'),g=c.getContext('webgl')||c.getContext('experimental-webgl');if(g){const e=g.getExtension('WEBGL_debug_renderer_info');if(e)p.push(g.getParameter(e.UNMASKED_VENDOR_WEBGL),g.getParameter(e.UNMASKED_RENDERER_WEBGL))}}catch(e){}
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p.join('|')));HW=Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32)}catch(e){}})();
+async function api(p,body,method){
+  const r=await fetch('/api'+p,{method:method||(body?'POST':'GET'),headers:Object.assign({'content-type':'application/json','x-device':DEV,'x-hw':HW||undefined},S.token?{authorization:'Bearer '+S.token}:{}),body:body?JSON.stringify(body):undefined});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){if(r.status===401&&S.token)logout();throw new Error(d.error||'Ошибка '+r.status)}
+  if(!r.ok){if(r.status===401&&S.token){if(d.frozen)store.set('ari_frozen','1');logout()}const e=new Error(d.error||'Ошибка '+r.status);e.data=d;throw e}
   return d;
 }
 let loggingOut=false;
@@ -264,16 +287,22 @@ async function logout(){if(loggingOut)return;loggingOut=true;try{await Promise.r
 const setToken=t=>{S.token=t;store.set('ari_token',t)};
 
 /* ---------- вход и регистрация ---------- */
-const err=t=>{$('#err').textContent=t||''};
+const err=t=>{$('#frz').hidden=true;const e=$('#err');if(t&&t.data&&t.data.freeze){e.textContent='';showFreezeLogin(t.data.freeze)}else e.textContent=t&&t.message?t.message:(t||'')};
 function showForm(id){['fLogin','fReg','fCode'].forEach(f=>$('#'+f).hidden=f!==id);$('#tabs').hidden=id==='fCode';err()}
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;[...$('#tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));showForm(t==='login'?'fLogin':'fReg')};
 const busy=(f,v)=>f.querySelectorAll('button').forEach(b=>b.disabled=v);
 function done(d){S.token=d.token;S.me=d.user;store.set('ari_token',d.token);store.set('ari_me',JSON.stringify(d.user));start()}
-$('#fLogin').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{done(await api('/login',{login:$('#lEmail').value,password:$('#lPw').value}))}catch(x){err(x.message)}busy(e.target,0)};
-$('#fReg').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{S.reg={email:$('#rEmail').value.trim()};const d=await api('/register',{name:$('#rName').value,email:S.reg.email,password:$('#rPw').value,invite:$('#rInv').value});if(d.token){done(d)}else{$('#codeHint').textContent='Мы отправили код на '+S.reg.email+'. Проверьте также папку «Спам».';showForm('fCode');$('#cCode').focus()}}catch(x){err(x.message)}busy(e.target,0)};
-$('#fCode').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{done(await api('/verify',{email:S.reg.email,code:$('#cCode').value}))}catch(x){err(x.message)}busy(e.target,0)};
+$('#fLogin').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{done(await api('/login',{login:$('#lEmail').value,password:$('#lPw').value}))}catch(x){err(x)}busy(e.target,0)};
+$('#fReg').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{S.reg={email:$('#rEmail').value.trim()};const d=await api('/register',{name:$('#rName').value,email:S.reg.email,password:$('#rPw').value,invite:$('#rInv').value});if(d.token){done(d)}else{$('#codeHint').textContent='Мы отправили код на '+S.reg.email+'. Проверьте также папку «Спам».';showForm('fCode');$('#cCode').focus()}}catch(x){err(x)}busy(e.target,0)};
+$('#fCode').onsubmit=async e=>{e.preventDefault();err();busy(e.target,1);try{done(await api('/verify',{email:S.reg.email,code:$('#cCode').value}))}catch(x){err(x)}busy(e.target,0)};
 $('#codeBack').onclick=()=>showForm('fReg');
 $('#logout').onclick=logout;
+
+function showFreezeLogin(f){$('#frz').hidden=false;$('#frzt').innerHTML=freezeHtml(f);$('#apForm').hidden=!!f.evasion;$('#apM').textContent=''}
+$('#apS').onclick=async()=>{const m=$('#apM');m.style.color='#c0392b';m.textContent='';
+  try{await api('/appeal',{login:$('#lEmail').value,password:$('#lPw').value,text:$('#apT').value});m.style.color='#2e7d32';m.textContent='Апелляция отправлена. Решение примет администратор.';$('#apT').value=''}catch(x){m.textContent=x.message}};
+$('#rulesLink').onclick=()=>infoBox('Правила сайта','<div class="rules">'+RULES_HTML+'</div>');
+if(store.get('ari_frozen')){store.del('ari_frozen');setTimeout(()=>{$('#err').textContent='Ваш аккаунт заморожен. Введите почту и пароль, чтобы увидеть подробности и подать апелляцию.'},0)}
 
 /* ---------- чаты ---------- */
 const other=c=>c.members.find(m=>m.id!==S.me.id)||{id:0,name:'Диалог'};
@@ -286,7 +315,7 @@ function renderList(){
   const h=S.chats.filter(c=>!f||title(c).toLowerCase().includes(f)).map(c=>{
     const l=c.last,a=avOf(c),ty=typingText(c);
     const pre=l?(l.user_id===S.me.id?'Вы: ':(c.is_group?E(nameOf(c,l.user_id))+': ':'')):'';
-    return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${av(a.name,a.id,a.av,c.is_group)}<div class="rt"><div class="t1"><b>${E(title(c))}</b><i>${l?tm(l.created_at):''}</i></div><div class="t2"><span${ty?' class="tp"':''}>${ty?E(ty):(l?pre+E(l.text):'Нет сообщений')}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
+    return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${c.is_group?gav(c):av(a.name,a.id,a.av)}<div class="rt"><div class="t1"><b>${E(title(c))}${c.is_group?'':fzm(other(c).id)}</b><i>${l?tm(l.created_at):''}</i></div><div class="t2"><span${ty?' class="tp"':''}>${ty?E(ty):(l?pre+E(l.text):'Нет сообщений')}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
   }).join('');
   $('#rows').innerHTML=h||'<div class="empty">Диалогов пока нет. Нажмите «+», чтобы написать другу или создать беседу.</div>';
   const t=S.chats.reduce((a,c)=>a+c.unread,0);
@@ -295,6 +324,7 @@ function renderList(){
 async function loadChats(){
   S.chats=await api('/chats');
   if(S.cur&&!S.chats.some(c=>c.id===S.cur)){S.cur=null;renderChat()}
+  const hb=document.querySelector('#chat .ch b'),cc=S.chats.find(x=>x.id===S.cur);if(hb&&cc)hb.textContent=title(cc);
   renderList();
 }
 function markRead(c){if(!c.unread)return;c.unread=0;renderList();api('/chats/'+c.id+'/read',{}).catch(()=>{})}
@@ -310,7 +340,7 @@ function renderChat(){
   const c=S.chats.find(x=>x.id===S.cur);
   if(!c){$('#chat').innerHTML='<div class="empty big">Выберите диалог</div>';return}
   const sub=c.is_group?`<span title="${E(c.members.map(m=>m.name).join(', '))}">участников: ${c.members.length}</span>`:'';
-  $('#chat').innerHTML=`<div class="ch"><span class="back" id="bk">‹</span><b${c.is_group?'':` class="lnk" data-uid="${other(c).id}"`}>${E(title(c))}</b>${sub}<span class="typ" id="typ"></span></div><div class="ms" id="ms"></div><div class="editbar" id="rb" hidden><span id="rbt"></span><button type="button" id="rx" aria-label="Отменить ответ">✕</button></div><div class="emop" id="emop" hidden></div><div class="editbar" id="eb" hidden><span>Редактирование сообщения</span><button type="button" id="ec">Отмена</button></div><form class="snd" id="sf"><label class="ib" title="Фото или файл (вложения удаляются через сутки)" aria-label="Прикрепить"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8.3-8.3"/></svg><input type="file" id="fin" hidden></label><button type="button" class="ib" id="emo" title="Смайлики" aria-label="Смайлики"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button><textarea id="in" rows="1" placeholder="Напишите сообщение..." aria-label="Сообщение"></textarea><div class="rec" id="rec" hidden><i></i><span id="rt">0:00</span><span class="small">идёт запись</span></div><button type="button" class="btn ghost" id="rc" hidden>Отмена</button><button type="button" class="ib" id="mic" title="Записать голосовое" aria-label="Записать голосовое"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sbtn" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>`;
+  $('#chat').innerHTML=`<div class="ch"><span class="back" id="bk">‹</span><b${c.is_group?` class="lnk" data-group="${c.id}" title="Название и фото беседы"`:` class="lnk" data-uid="${other(c).id}"`}>${E(title(c))}</b>${sub}<span class="typ" id="typ"></span></div><div class="ms" id="ms"></div><div class="editbar" id="rb" hidden><span id="rbt"></span><button type="button" id="rx" aria-label="Отменить ответ">✕</button></div><div class="emop" id="emop" hidden></div><div class="editbar" id="eb" hidden><span>Редактирование сообщения</span><button type="button" id="ec">Отмена</button></div><form class="snd" id="sf"><label class="ib" title="Фото или файл (вложения удаляются через сутки)" aria-label="Прикрепить"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8.3-8.3"/></svg><input type="file" id="fin" hidden></label><button type="button" class="ib" id="emo" title="Смайлики" aria-label="Смайлики"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9.5h.01M15 9.5h.01"/></svg></button><textarea id="in" rows="1" placeholder="Напишите сообщение..." aria-label="Сообщение"></textarea><div class="rec" id="rec" hidden><i></i><span id="rt">0:00</span><span class="small">идёт запись</span></div><button type="button" class="btn ghost" id="rc" hidden>Отмена</button><button type="button" class="ib" id="mic" title="Записать голосовое" aria-label="Записать голосовое"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button class="send" id="sbtn" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>`;
   $('#bk').onclick=()=>{S.cur=null;$('#main').classList.remove('open');sync();renderChat();renderList()};
   if(REC)micStop(false);
   S.edit=null;S.reply=null;$('#ec').onclick=cancelEdit;$('#rx').onclick=cancelReply;
@@ -330,9 +360,10 @@ function drawMsgs(force){
   const near=force||el.scrollHeight-el.scrollTop-el.clientHeight<80;
   const arr=S.msgs[c.id]||[];let prev=null;
   el.innerHTML=(S.more[c.id]?'<div class="earlier"><button class="btn ghost" data-earlier>Показать ранние сообщения</button></div>':'')+(arr.length?arr.map(m=>{
+    if(m.service){prev=null;return `<div class="day"><span>${E(m.name)} ${E(m.text)}</span></div>`}
     const nd=!prev||new Date(prev.created_at).toDateString()!==new Date(m.created_at).toDateString();const head=nd||prev.user_id!==m.user_id||new Date(m.created_at)-new Date(prev.created_at)>300000;prev=m;
     const own=m.user_id===S.me.id&&!m.tmp&&!m.failed,real=!m.tmp&&!m.failed;
-    return `${nd?`<div class="day"><span>${dayLabel(m.created_at)}</span></div>`:''}<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}${real?' real':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span><small>${tm(m.created_at)}</small></div>`:''}${quoteHtml(m)}${attHtml(m)}${m.text?`<div class="tx">${linkify(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${real?`<div class="mine-acts"><a data-reply>Ответить</a>${own?'<a data-edit>Изменить</a><a data-del>Удалить</a>':''}</div>`:''}</div></div>`;
+    return `${nd?`<div class="day"><span>${dayLabel(m.created_at)}</span></div>`:''}<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}${real?' real':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span>${fzm(m.user_id)}<small>${tm(m.created_at)}</small></div>`:''}${quoteHtml(m)}${attHtml(m)}${m.text?`<div class="tx">${linkify(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${real?`<div class="mine-acts"><a data-reply>Ответить</a>${own?'<a data-edit>Изменить</a><a data-del>Удалить</a>':''}</div>`:''}</div></div>`;
   }).join(''):'<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>');
   if(near)el.scrollTop=el.scrollHeight;
   hydrate(el,near);
@@ -468,6 +499,86 @@ async function micStart(){
 }
 function micStop(send){if(!REC)return;REC.send=send;try{REC.mr.stop()}catch(e){}}
 
+/* ---------- модерация: показ заморозок ---------- */
+const dt=s=>new Date(s).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'});
+const fzBy=i=>i.auto?'автоматической модерацией':'администратором';
+function freezeText(i){
+  const t=i.kind==='ban'?'Блокировка навсегда':i.pending?'Заморозка до решения администратора':'Заморозка';
+  const end=i.ends_at?'Закончится: '+dt(i.ends_at):(i.kind==='ban'?'Срок: бессрочно':'Срок: до решения администратора');
+  return t+'\nВыдана: '+dt(i.created_at)+'\n'+end+'\nВыдал: '+fzBy(i)+'\nПричина: '+(i.reason||'—')}
+const freezeHtml=i=>E(freezeText(i)).replace(/\n/g,'<br>');
+function infoBox(t,html){$('#ibt').textContent=t;$('#ibb').innerHTML=html;$('#info').hidden=false}
+$('#ibx').onclick=()=>{$('#info').hidden=true};
+$('#info').onclick=e=>{if(e.target.id==='info')$('#info').hidden=true};
+const fzm=id=>S.fz.has(id)?`<span class="fz" data-fz="${id}" title="Аккаунт заморожен">❄️</span>`:'';
+async function showFreezeInfo(id){try{const i=await api('/freeze/'+id);infoBox('Аккаунт заморожен',i?'<div>'+freezeHtml(i)+'</div>':'Заморозка уже снята.')}catch(x){alert(x.message)}}
+document.addEventListener('click',e=>{const f=e.target.closest('[data-fz]');if(!f)return;e.stopPropagation();e.preventDefault();showFreezeInfo(+f.dataset.fz)},true);
+async function loadFrozen(){
+  try{S.fz=new Map((await api('/frozen')).map(x=>[x.id,x]));renderList();if(S.cur&&$('#ms'))drawMsgs();
+    if(/^#\/(u|friends|people|subs|c|news)(\/|$)/.test(location.hash))route()}catch(e){}}
+function frozenNow(info){alert('Сообщение удалено автоматически, аккаунт заморожен.\n\n'+freezeText(info));logout()}
+async function showPenalties(uid,name){
+  try{const l=await api('/penalties/'+uid);
+    const lab=p=>p.kind==='ban'?'Блокировка навсегда':p.pending?'Заморозка до решения администратора':'Заморозка';
+    const row=p=>`<div class="pen"><b>${lab(p)}</b>${p.evasion?' · обход блокировки':''}<div class="small">Выдана: ${dt(p.created_at)} · выдал: ${fzBy(p)}<br>${p.ends_at?'До: '+dt(p.ends_at)+'<br>':''}Причина: ${E(p.reason||'—')}${p.lifted_at?'<br>Снята: '+dt(p.lifted_at):''}${p.evidence?'<br><i>Доказательство: '+E(p.evidence)+'</i>':''}</div></div>`;
+    infoBox('История наказаний: '+name,(l.map(row).join('')||'<div class="small">Наказаний не было.</div>')+(S.me.id===1&&l.length?'<button class="btn ghost" id="penClr" style="margin-top:10px;color:#c0392b">Очистить историю</button>':''));
+    if($('#penClr'))$('#penClr').onclick=async()=>{if(!confirm('Удалить всю историю наказаний, снять заморозку и запреты регистрации?'))return;try{await api('/admin/clear',{id:uid});$('#info').hidden=true;route()}catch(x){alert(x.message)}};
+  }catch(x){alert(x.message)}}
+async function report(kind,id){const reason=prompt('Опишите, что не так (по желанию):');if(reason===null)return;try{await api('/reports',{kind,id,reason});alert('Жалоба отправлена. Спасибо!')}catch(x){alert(x.message)}}
+$('#page').addEventListener('click',e=>{
+  const p=e.target.closest('[data-pen]');if(p){showPenalties(+p.dataset.pen,p.dataset.pn);return}
+  const r=e.target.closest('[data-rep]');if(r)report(r.dataset.rep,+r.dataset.id)});
+function setMe(){const el=$('#meAv');if(el)el.innerHTML=av(S.me.name,S.me.id,S.me.av,true);$('#meName').textContent=S.me.name}
+$('#meAv').onclick=$('#meName').onclick=()=>go('me');
+
+const RULES_HTML=`<ol>
+<li><b>Уважайте других.</b> Нельзя оскорблять, травить, угрожать, разжигать ненависть и вражду.</li>
+<li><b>Без мата в сообществах.</b> За нецензурную лексику в записях и комментариях сайт автоматически замораживает аккаунт на 20–90 минут (чем грубее, тем дольше), а само сообщение удаляется. Очень тяжкие нарушения (угрозы, призывы к самоубийству, оскорбления по национальности и т. п.) приводят к заморозке до решения администратора.</li>
+<li><b>Один человек, один аккаунт.</b> Создавать вторые аккаунты запрещено, особенно чтобы обойти блокировку. Новый аккаунт, созданный с заблокированного IP-адреса, браузера или устройства, замораживается автоматически и удаляется через час.</li>
+<li><b>Без спама и обмана.</b> Реклама, мошенничество и выдача себя за другого человека запрещены.</li>
+<li><b>Ничего незаконного.</b> Нельзя публиковать то, что нарушает закон или права других людей.</li>
+<li><b>Наказания.</b> Заморозка на время, блокировка навсегда, а по решению администратора ещё и запрет регистрации новых аккаунтов с IP-адреса, браузера или устройства. Все наказания человека видны в «Истории наказаний» на его странице.</li>
+<li><b>Апелляция.</b> Если аккаунт заморожен, при попытке входа можно подать апелляцию. Решение принимает администратор.</li>
+<li><b>Жалобы.</b> Если вы заметили нарушение, нажмите «Пожаловаться» на странице человека, у записи или комментария.</li>
+<li><b>Какие данные хранятся.</b> Для защиты от обхода блокировок сайт сохраняет IP-адрес и признаки браузера и устройства.</li>
+</ol>`;
+
+/* ---------- подсказки по установке и уведомлениям ---------- */
+const OSN={iphone:'iPhone',ipad:'iPad',android:'Android',windows:'Windows',mac:'macOS',linux:'Linux'};
+const BRN={safari:'Safari',chrome:'Chrome',firefox:'Firefox',edge:'Edge',yandex:'Яндекс Браузер',samsung:'Samsung Internet',opera:'Opera'};
+const BROWSERS={iphone:['safari','chrome','firefox','edge','yandex'],ipad:['safari','chrome','firefox','edge','yandex'],android:['chrome','firefox','samsung','edge','yandex','opera'],windows:['chrome','edge','firefox','yandex','opera'],mac:['safari','chrome','firefox','edge','yandex'],linux:['chrome','firefox','edge','yandex','opera']};
+function detect(){
+  const ua=navigator.userAgent,pf=navigator.platform||'';let os='windows',br='chrome';
+  if(/iPhone|iPod/.test(ua))os='iphone';else if(/iPad/.test(ua)||(pf==='MacIntel'&&navigator.maxTouchPoints>1))os='ipad';else if(/Android/.test(ua))os='android';
+  else if(/Win/.test(pf)||/Windows/.test(ua))os='windows';else if(/Mac/.test(pf))os='mac';else if(/Linux|X11/.test(ua))os='linux';
+  if(/YaBrowser/.test(ua))br='yandex';else if(/SamsungBrowser/.test(ua))br='samsung';else if(/OPR\/|Opera/.test(ua))br='opera';else if(/Edg(e|A|iOS)?\//.test(ua))br='edge';
+  else if(/Firefox|FxiOS/.test(ua))br='firefox';else if(/CriOS|Chrome/.test(ua))br='chrome';else if(/Safari/.test(ua))br='safari';
+  return{os,br,inapp:/Telegram|Instagram|FBAN|FBAV|VKAndroid|VK\/|Line\/|MicroMessenger|; wv\)/.test(ua)}}
+function howTo(os,br){
+  const ios=os==='iphone'||os==='ipad';let inst,not;
+  if(ios){
+    inst=br==='safari'?'Нажмите «Поделиться» (квадрат со стрелкой) → «На экран «Домой»» → «Добавить».':'Нажмите «Поделиться» в меню браузера → «На экран «Домой»» → «Добавить». Если такого пункта нет, откройте сайт в Safari: на iOS старше 16.4 установка возможна только оттуда.';
+    not='Уведомления на '+OSN[os]+' работают только из установленного приложения (iOS 16.4 и новее). Сначала установите сайт на экран «Домой», затем откройте его оттуда, зайдите в «Настройки» и нажмите «Включить push-уведомления». Если запрос не появляется, проверьте Настройки iPhone → Уведомления → найдите приложение и включите «Допуск уведомлений».'}
+  else if(os==='android'){
+    inst=({chrome:'Меню ⋮ → «Установить приложение» (или «Добавить на главный экран»).',firefox:'Меню ⋮ → «Установить».',samsung:'Меню (три линии) → «Добавить на» → «Главный экран».',edge:'Меню ⋯ → «Добавить на телефон» → «Установить».',yandex:'Меню ⋮ → «Добавить на главный экран».',opera:'Меню ⋮ → «Главный экран».'})[br]||'В меню браузера найдите «Установить приложение» или «Добавить на главный экран».';
+    not='Нажмите «Включить push-уведомления» и выберите «Разрешить». Если запрос не появляется или раньше вы нажали «Запретить»: значок замка рядом с адресом → «Разрешения» → «Уведомления» → «Разрешить» (или Настройки телефона → Приложения → '+BRN[br]+' → Уведомления).'}
+  else{
+    inst=({chrome:'Значок установки справа в адресной строке (монитор со стрелкой) или меню ⋮ → «Установить…».',edge:'Меню ⋯ → «Приложения» → «Установить этот сайт как приложение».',safari:'Меню «Файл» → «Добавить в Dock» (macOS Sonoma и новее).',firefox:'Firefox на компьютере не умеет устанавливать сайты как приложения. Откройте сайт в Chrome или Edge либо закрепите вкладку.',yandex:'Значок установки в адресной строке или меню ≡ → «Установить как приложение».',opera:'Значок установки в адресной строке или меню → «Установить».'})[br]||'В меню браузера найдите пункт установки приложения.';
+    not=br==='safari'?'Нажмите «Включить push-уведомления». Если запрос не появился: Safari → Настройки → Веб-сайты → Уведомления → найдите этот сайт → «Разрешить».'
+      :'Нажмите «Включить push-уведомления» и выберите «Разрешить». Если раньше вы запретили: значок замка слева от адреса → «Уведомления» → «Разрешить», затем обновите страницу. Также проверьте, что уведомления разрешены в настройках '+OSN[os]+'.'}
+  return{install:inst,notif:not}}
+function guideHtml(){
+  const det=S.det||(S.det=detect());
+  const g=S.guide||(S.guide={os:det.os,br:det.br});
+  const list=BROWSERS[g.os]||[];if(!list.includes(g.br))g.br=list[0];
+  const pill=(a,v,t,on)=>`<button type="button" class="pill${on?' on':''}" data-${a}="${v}">${t}</button>`;
+  const h=howTo(g.os,g.br);
+  return `${det.inapp?'<div class="small" style="color:#c0392b;margin-bottom:6px">Похоже, сайт открыт внутри другого приложения (Telegram, Instagram и т. п.). Установка и уведомления там не работают: откройте ссылку в обычном браузере.</div>':''}<div class="small">Определено автоматически: ${OSN[det.os]}, ${BRN[det.br]||'неизвестный браузер'}. Если не так, выберите своё.</div><div class="pills">${Object.keys(OSN).map(o=>pill('gos',o,OSN[o],g.os===o)).join('')}</div><div class="pills">${list.map(b=>pill('gbr',b,BRN[b],g.br===b)).join('')}</div><div class="gbox"><b>Как установить приложение</b>${h.install}</div><div class="gbox"><b>Как включить уведомления</b>${h.notif}</div>`}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-gos],[data-gbr]');if(!b)return;
+  const g=S.guide;if(b.dataset.gos){g.os=b.dataset.gos;g.br=BROWSERS[g.os][0]}else g.br=b.dataset.gbr;
+  const box=b.closest('.guide');if(box)box.innerHTML=guideHtml()});
+
 /* ---------- мелочи: ссылки, даты, «печатает», уведомления, смайлики ---------- */
 function linkify(t){
   t=String(t);let o='',i=0;
@@ -527,8 +638,8 @@ function connectWS(){
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='+encodeURIComponent(S.token));
   S.ws=ws;
   ws.onopen=()=>{loadOnline();if(S.retry){S.retry=0;loadChats().then(()=>{if(S.cur){delete S.msgs[S.cur];openChat(S.cur)}}).catch(()=>{})}else S.retry=0};
-  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
-  ws.onclose=()=>{if(S.token){S.retry=Math.min((S.retry||500)*2,15000);setTimeout(connectWS,S.retry)}};
+  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='freeze'){loadFrozen()}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
+  ws.onclose=e=>{if(e&&e.code===4001)loadOnline();if(S.token){S.retry=Math.min((S.retry||500)*2,15000);setTimeout(connectWS,S.retry)}};
 }
 
 /* ---------- новый диалог / беседа ---------- */
@@ -563,8 +674,8 @@ let rt=0;
 const isMine=ref=>!ref||ref===String(S.me.id)||(!!S.me.username&&ref.toLowerCase()===S.me.username.toLowerCase());
 function route(){
   const h=location.hash.replace(/^#\/?/,'').split('/'),v=h[0]||'im';let ref='';try{ref=decodeURIComponent(h[1]||'')}catch(e){}
-  const im=!['u','people','edit','friends','news','communities','c','cedit','subs','settings'].includes(v);
-  const key=im?'im':({people:'people',news:'news',communities:'communities',c:'communities',cedit:'communities',settings:'settings'})[v]||(v==='friends'?(isMine(ref)?'friends':''):v==='subs'?(isMine(ref)?'me':''):(v==='edit'||isMine(ref))?'me':'');
+  const im=!['u','people','edit','friends','news','communities','c','cedit','subs','settings','admin','group'].includes(v);
+  const key=im?'im':({people:'people',news:'news',communities:'communities',c:'communities',cedit:'communities',settings:'settings',admin:'admin',group:'im'})[v]||(v==='friends'?(isMine(ref)?'friends':''):v==='subs'?(isMine(ref)?'me':''):(v==='edit'||isMine(ref))?'me':'');
   document.querySelectorAll('[data-go]').forEach(el=>el.classList.toggle('on',el.dataset.go===key));
   $('#main').hidden=!im;$('#page').hidden=im;sync();
   if(im){
@@ -573,13 +684,15 @@ function route(){
   const my=++rt;
   if(v==='people')showPeople(my);else if(v==='edit')showEdit(my);else if(v==='friends')showFriends(ref,my);
   else if(v==='news')showNews(my);else if(v==='communities')showCommunities(my);else if(v==='c')showCommunity(ref,my);
-  else if(v==='cedit')showCommunityEdit(ref,my);else if(v==='subs')showSubs(ref,my);else if(v==='settings')showSettings(my);else showProfile(ref||String(S.me.id),my);
+  else if(v==='cedit')showCommunityEdit(ref,my);else if(v==='subs')showSubs(ref,my);else if(v==='settings')showSettings(my);else if(v==='admin')showAdmin(my);else if(v==='group')showGroup(ref,my);else showProfile(ref||String(S.me.id),my);
 }
 async function frBadge(){try{const r=await api('/friends/requests');S.reqIn=r.incoming.length;document.querySelectorAll('.frb').forEach(e=>e.textContent=S.reqIn||'')}catch(e){}}
 async function showProfile(ref,my){
   const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
   let p;try{p=await api('/profile/'+encodeURIComponent(ref))}catch(x){if(my===rt)pg.innerHTML='<div class="card empty">'+E(x.message)+'</div>';return}
   if(my!==rt)return;
+  if(p.self){S.me.av=p.avatar_v;S.me.name=p.name;store.set('ari_me',JSON.stringify(S.me));setMe()}
+  if(p.freeze)S.fz.set(p.id,p.freeze);const fzS=!!(p.freeze||S.fz.has(p.id));
   if(p.username&&String(ref).toLowerCase()!==p.username.toLowerCase())history.replaceState(null,'','#/u/'+p.username);
   const row=(k,v)=>v?`<div><i>${k}</i><span>${E(v)}</span></div>`:'';
   const bd=p.birthday?new Date(p.birthday+'T00:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):'';
@@ -598,7 +711,7 @@ async function showProfile(ref,my){
     else btns+='<button class="btn ghost" data-blk="add" style="color:#c0392b">Заблокировать</button>';
   }
   const created=new Date(p.created_at).toLocaleString('ru-RU',{dateStyle:'long',timeStyle:'short'});
-  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav${onl(p.id)||p.online?' onl':''}" data-ou="${p.id}" style="background:${COL[p.id%COL.length]}">${p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${btns}<div class="sub"><b>Сообщество</b>${p.community?`<div class="urow lnk" data-cid="${p.community.id}" style="padding:6px 0">${cav(p.community.name,p.community.id,p.community.av)}<div class="grow"><b style="display:block">${E(p.community.name)}</b><div class="small">Подписчиков: ${p.community.subscribers}</div></div></div>`:(p.self?'Не привязано. Откройте своё сообщество и нажмите «Прикрепить к странице».':'Не привязано')}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}${isBday(p.birthday)?' 🎂':''}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.username?`<div class="small">@${E(p.username)}</div>`:''}${p.status?`<div class="pstatus">${E(p.status)}</div>`:''}<div class="cnt"><span${p.can_lists?` class="lnk" data-friends="${E(fref)}"`:''}><b>${p.friends}</b><i>Друзья</i></span><span${p.can_lists?` class="lnk" data-subs="${E(fref)}"`:''}><b>${p.subscriptions}</b><i>Читаемые</i></span></div><div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}<div class="small" style="margin-top:14px">Аккаунт создан: ${E(created)}</div></div></div>`;
+  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav${onl(p.id)||p.online?' onl':''}" data-ou="${p.id}" style="background:${COL[p.id%COL.length]}">${fzS?'<img src="/frozen.png" alt="">':p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${btns}<div class="sub"><b>Сообщество</b>${p.community?`<div class="urow lnk" data-cid="${p.community.id}" style="padding:6px 0">${cav(p.community.name,p.community.id,p.community.av)}<div class="grow"><b style="display:block">${E(p.community.name)}</b><div class="small">Подписчиков: ${p.community.subscribers}</div></div></div>`:(p.self?'Не привязано. Откройте своё сообщество и нажмите «Прикрепить к странице».':'Не привязано')}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}${fzS?`<span class="fz" data-fz="${p.id}" title="Аккаунт заморожен">❄️</span>`:''}${isBday(p.birthday)?' 🎂':''}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.username?`<div class="small">@${E(p.username)}</div>`:''}${fzS?'<div class="pstatus">❄️ Аккаунт заморожен</div>':(p.status?`<div class="pstatus">${E(p.status)}</div>`:'')}<div class="cnt"><span${p.can_lists?` class="lnk" data-friends="${E(fref)}"`:''}><b>${p.friends}</b><i>Друзья</i></span><span${p.can_lists?` class="lnk" data-subs="${E(fref)}"`:''}><b>${p.subscriptions}</b><i>Читаемые</i></span></div><div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}<div class="small" style="margin-top:14px">Аккаунт создан: ${E(created)}</div><div style="margin-top:8px"><button class="mini" data-pen="${p.id}" data-pn="${E(p.name)}">История наказаний</button>${p.self?'':`<button class="mini" data-rep="user" data-id="${p.id}">Пожаловаться</button>`}</div></div></div>`;
   const fl=pg.querySelector('[data-friends]');if(fl)fl.onclick=()=>{location.hash='#/friends'+fl.dataset.friends};
   const sl=pg.querySelector('[data-subs]');if(sl)sl.onclick=()=>{location.hash='#/subs'+sl.dataset.subs};
   if(p.self)$('#pEdit').onclick=()=>{location.hash='#/edit'};
@@ -608,7 +721,7 @@ async function showProfile(ref,my){
     pg.querySelectorAll('[data-fa]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/friends/'+b.dataset.fa,{id:p.id});frBadge();route()}catch(x){alert(x.message);b.disabled=false}});
   }
 }
-const person=(x,acts)=>`<div class="urow" data-uid="${x.id}">${av(x.name,x.id,x.av)}<div class="grow"><b>${E(x.name)}</b>${x.username?` <span class="small">@${E(x.username)}</span>`:''}${x.status?`<div class="small">${E(x.status)}</div>`:''}</div>${acts||''}</div>`;
+const person=(x,acts)=>`<div class="urow" data-uid="${x.id}">${av(x.name,x.id,x.av)}<div class="grow"><b>${E(x.name)}${fzm(x.id)}</b>${x.username?` <span class="small">@${E(x.username)}</span>`:''}${x.status?`<div class="small">${E(x.status)}</div>`:''}</div>${acts||''}</div>`;
 async function showFriends(ref,my){
   const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
   try{
@@ -636,8 +749,8 @@ const cav=(n,id,v)=>v?`<img class="av" src="/api/community-avatar/${id}?v=${v}" 
 const tmx=s=>new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
 const crow=c=>`<div class="urow lnk" data-cid="${c.id}">${cav(c.name,c.id,c.av)}<div class="grow"><b>${E(c.name)}</b>${c.username?` <span class="small">@${E(c.username)}</span>`:''}<div class="small">Подписчиков: ${c.subscribers}${c.description?' · '+E(c.description.slice(0,80)):''}</div></div></div>`;
 const ARROW='<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
-const postHtml=(x,own)=>`<div class="post" data-pid="${x.id}" data-own="${own?1:0}"><div class="ph2 lnk" data-cid="${x.community_id}">${cav(x.cname,x.community_id,x.cav)}<div><b>${E(x.cname)}</b><div class="small">${tmx(x.created_at)}</div></div></div><div class="ptx">${linkify(x.text)}</div><div class="pact"><button data-rx="1" class="${x.my===1?'on':''}">👍 <span>${x.likes}</span></button><button data-rx="-1" class="${x.my===-1?'on':''}">👎 <span>${x.dislikes}</span></button><button data-cm>💬 <span>${x.ccount}</span></button>${own?`<button data-pdel="${x.id}" style="margin-left:auto">Удалить</button>`:''}</div><div class="cms" hidden></div></div>`;
-const cmHtml=(c,post)=>`<div class="cm"><span class="lnk" data-uid="${c.user_id}">${av(c.name,c.user_id,c.av)}</span><div class="cb"><span class="lnk" data-uid="${c.user_id}" style="font-weight:600;color:var(--lk)">${E(c.name)}</span> <small class="small">${tmx(c.created_at)}</small><div>${linkify(c.text)}</div>${(c.user_id===S.me.id||post.dataset.own==='1')?`<a class="small" data-cdel="${c.id}" style="color:var(--mu);cursor:pointer">удалить</a>`:''}</div></div>`;
+const postHtml=(x,own)=>`<div class="post" data-pid="${x.id}" data-own="${own?1:0}"><div class="ph2 lnk" data-cid="${x.community_id}">${cav(x.cname,x.community_id,x.cav)}<div><b>${E(x.cname)}</b><div class="small">${tmx(x.created_at)}</div></div></div>${x.removed?'<div class="ptx gone">🚫 Сообщение автоматически удалено из-за правил сайта</div>':`<div class="ptx">${linkify(x.text)}</div>`}<div class="pact"><button data-rx="1" class="${x.my===1?'on':''}">👍 <span>${x.likes}</span></button><button data-rx="-1" class="${x.my===-1?'on':''}">👎 <span>${x.dislikes}</span></button><button data-cm>💬 <span>${x.ccount}</span></button>${own?'':`<button data-rep="post" data-id="${x.id}" title="Пожаловаться">⚑</button>`}${own?`<button data-pdel="${x.id}" style="margin-left:auto">Удалить</button>`:''}</div><div class="cms" hidden></div></div>`;
+const cmHtml=(c,post)=>`<div class="cm"><span class="lnk" data-uid="${c.user_id}">${av(c.name,c.user_id,c.av)}</span><div class="cb"><span class="lnk" data-uid="${c.user_id}" style="font-weight:600;color:var(--lk)">${E(c.name)}</span> <small class="small">${tmx(c.created_at)}</small>${c.removed?'<div class="gone">🚫 Сообщение автоматически удалено из-за правил сайта</div>':`<div>${linkify(c.text)}</div>`}${c.user_id===S.me.id?'':`<a class="small" data-rep="comment" data-id="${c.id}" style="color:var(--mu);cursor:pointer;margin-right:8px">пожаловаться</a>`}${(c.user_id===S.me.id||post.dataset.own==='1')?`<a class="small" data-cdel="${c.id}" style="color:var(--mu);cursor:pointer">удалить</a>`:''}</div></div>`;
 function bump(post,d){const b=post.querySelector('[data-cm] span');b.textContent=Math.max(0,+b.textContent+d)}
 function drawComments(post,l){
   post.querySelector('.cms').innerHTML=l.map(c=>cmHtml(c,post)).join('')+`<div class="cmf"><textarea class="inp" rows="1" maxlength="1000" placeholder="Написать комментарий..." aria-label="Комментарий"></textarea><button class="send" data-csend aria-label="Отправить комментарий">${ARROW}</button></div>`;
@@ -651,7 +764,7 @@ async function toggleComments(post){
 async function sendComment(post){
   const ta=post.querySelector('.cmf textarea'),text=ta.value.trim();if(!text)return;
   const btn=post.querySelector('[data-csend]');btn.disabled=true;
-  try{const c=await api('/posts/'+post.dataset.pid+'/comments',{text});ta.value='';
+  try{const c=await api('/posts/'+post.dataset.pid+'/comments',{text});ta.value='';if(c.freeze){frozenNow(c.freeze);return}
     post.querySelector('.cmf').insertAdjacentHTML('beforebegin',cmHtml(c,post));bump(post,1)}catch(x){alert(x.message)}
   btn.disabled=false}
 $('#page').addEventListener('click',async e=>{
@@ -701,7 +814,7 @@ async function showCommunity(ref,my){
   if(own){
     $('#cEdit').onclick=()=>{location.hash='#/cedit/'+c.id};
     $('#cPin').onclick=async()=>{try{await api('/community/'+c.id+'/pin',{pin:!c.pinned});route()}catch(x){alert(x.message)}};
-    $('#pPub').onclick=async()=>{const t=$('#pText').value.trim();if(!t)return;$('#pPub').disabled=true;try{await api('/community/'+c.id+'/posts',{text:t});route()}catch(x){alert(x.message);$('#pPub').disabled=false}};
+    $('#pPub').onclick=async()=>{const t=$('#pText').value.trim();if(!t)return;$('#pPub').disabled=true;try{const r=await api('/community/'+c.id+'/posts',{text:t});if(r.freeze){frozenNow(r.freeze);return}route()}catch(x){alert(x.message);$('#pPub').disabled=false}};
     $('#posts').onclick=async e=>{const b=e.target.closest('[data-pdel]');if(!b||!confirm('Удалить запись?'))return;try{await api('/community/'+c.id+'/posts/'+b.dataset.pdel+'/delete',{});b.closest('.post').remove()}catch(x){alert(x.message)}};
   }else $('#cSub').onclick=async()=>{try{await api('/community/'+c.id+'/'+(c.subscribed?'unsubscribe':'subscribe'),{});route()}catch(x){alert(x.message)}};
   const more=$('#pMore');
@@ -769,31 +882,145 @@ async function showSettings(my){
    <div class="small" style="margin-bottom:6px">Заблокированные не смогут писать вам и отправлять заявки в друзья. Заблокировать можно на странице человека.</div>
    <div id="sBl">${bl.map(x=>person(x,`<div class="acts"><button class="btn ghost" data-ub="${x.id}">Разблокировать</button></div>`)).join('')||'<div class="small">Список пуст</div>'}</div>
    <h4 class="sh">Уведомления</h4>
-   <button class="btn ghost" id="sPush"${ps==='denied'||ps==='unsupported'?' disabled':''}>${pushTxt}</button>
+   <button class="btn ghost" id="sPush"${ps==='denied'||ps==='unsupported'?' disabled':''}>${pushTxt}</button>${ps==='denied'?'<div class="small" style="color:#c0392b;margin-top:6px">Уведомления заблокированы в браузере. Как разрешить, написано ниже в разделе «Установка приложения».</div>':''}
    ${ios?'<div class="small" style="margin-top:6px">На iPhone push работает только после установки сайта на экран «Домой» (iOS 16.4 и новее): «Поделиться» → «На экран Домой».</div>':''}
    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="sSound"${store.get('ari_sound')==='0'?'':' checked'}> Звук нового сообщения</label>
+   <h4 class="sh">Установка приложения</h4><button class="btn ghost" id="sInst">Установить приложение</button><div class="guide" style="margin-top:8px">${guideHtml()}</div>
    <h4 class="sh">Безопасность</h4>
    <div class="fld"><label for="pwo">Текущий пароль</label><input class="inp" id="pwo" type="password" autocomplete="current-password"></div>
    <div class="fld"><label for="pwn">Новый пароль (от 8 символов)</label><input class="inp" id="pwn" type="password" autocomplete="new-password" minlength="8"></div>
    <div class="row2"><button class="btn" id="pwS">Сменить пароль</button><button class="btn ghost" id="outAll" style="margin-left:auto">Выйти на всех устройствах</button></div>
-   <div id="pwE" class="small" style="margin-top:8px" role="alert"></div></div>`;
+   <div id="pwE" class="small" style="margin-top:8px" role="alert"></div>
+   <h4 class="sh">Правила сайта</h4><div class="rules">${RULES_HTML}</div></div>`;
   const sv=async(k,v)=>{try{await api('/me/settings',{[k]:v});const e=$('#sSaved');if(e){e.textContent='Сохранено';setTimeout(()=>{const e2=$('#sSaved');if(e2)e2.textContent=''},1500)}}catch(x){alert(x.message)}};
   $('#sOnline').onchange=e=>sv('show_online',e.target.value);
   $('#sWrite').onchange=e=>sv('who_writes',e.target.value);
   $('#sLists').onchange=e=>sv('show_lists',e.target.value);
   pg.querySelectorAll('[data-ub]').forEach(b=>b.onclick=async()=>{try{await api('/blocks/remove',{id:+b.dataset.ub});route()}catch(x){alert(x.message)}});
-  $('#sPush').onclick=async()=>{$('#sPush').disabled=true;try{if(ps==='on')await pushDisable();else await pushEnable()}catch(x){alert(x.message)}notifUi();route()};
+  $('#sPush').onclick=async()=>{$('#sPush').disabled=true;try{if(ps==='on')await pushDisable();else await pushEnable()}catch(x){$('#sPush').disabled=false;infoBox('Не удалось включить уведомления','<p>'+E(x.message)+'</p><div class="guide">'+guideHtml()+'</div>');return}route()};
   $('#sSound').onchange=e=>store.set('ari_sound',e.target.checked?'1':'0');
+  $('#sInst').onclick=doInstall;
   $('#pwS').onclick=async()=>{const e=$('#pwE');e.style.color='#c0392b';e.textContent='';
     try{const d=await api('/me/password',{old:$('#pwo').value,password:$('#pwn').value});setToken(d.token);e.style.color='#2e7d32';e.textContent='Пароль изменён. На других устройствах выполнен выход.';$('#pwo').value=$('#pwn').value=''}catch(x){e.textContent=x.message}};
   $('#outAll').onclick=async()=>{if(!confirm('Выйти на всех остальных устройствах?'))return;const e=$('#pwE');
     try{const d=await api('/me/logout-all',{});setToken(d.token);e.style.color='#2e7d32';e.textContent='Готово: на остальных устройствах выполнен выход.'}catch(x){e.style.color='#c0392b';e.textContent=x.message}};
 }
+/* ---------- беседы ---------- */
+const gav=c=>c.gav?`<img class="av" src="/api/chat-avatar/${c.id}?v=${c.gav}" alt="">`:`<div class="av" style="background:${COL[c.id%COL.length]}">${E(((title(c)||'?').trim()[0]||'?').toUpperCase())}</div>`;
+$('#chat').addEventListener('click',e=>{const g=e.target.closest('[data-group]');if(g)location.hash='#/group/'+g.dataset.group});
+async function showGroup(ref,my){
+  const pg=$('#page'),c=S.chats.find(x=>x.id===+ref);
+  if(!c||!c.is_group){location.hash='#/im';return}
+  pg.innerHTML=`<div class="card" style="max-width:560px"><div class="pname" style="margin-bottom:12px">Беседа</div>
+   <div class="row2" style="align-items:center;margin-bottom:12px"><span id="gAv">${gav(c)}</span><button class="btn ghost" id="gUp">Загрузить фото</button><button class="btn ghost" id="gDel"${c.gav?'':' hidden'}>Удалить фото</button><input type="file" id="gFile" accept="image/*" hidden></div>
+   <div class="fld"><label for="gTitle">Название беседы</label><input class="inp" id="gTitle" maxlength="60"></div>
+   <div class="row2"><button class="btn" id="gSave">Сохранить название</button><button class="btn ghost" id="gBack">К переписке</button></div>
+   <div id="gErr" class="small" style="color:#c0392b;margin-top:6px" role="alert"></div>
+   <h4 class="sh">Участники (${c.members.length})</h4>${c.members.map(m=>person({id:m.id,name:m.name,av:m.av})).join('')}
+   <div class="small" style="margin-top:8px">Название и фото беседы может менять любой участник.</div></div>`;
+  $('#gTitle').value=c.title||'';
+  const err=t=>{$('#gErr').textContent=t||''};
+  const refresh=async()=>{await loadChats();if(my===rt)showGroup(ref,my)};
+  $('#gBack').onclick=()=>{location.hash='#/im';openChat(c.id)};
+  $('#gSave').onclick=async()=>{err();try{await api('/chats/'+c.id+'/title',{title:$('#gTitle').value});await refresh()}catch(x){err(x.message)}};
+  $('#gUp').onclick=()=>$('#gFile').click();
+  $('#gFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;err();
+    try{const blob=await square(f);const r=await fetch('/api/chats/'+c.id+'/avatar',{method:'POST',headers:{'content-type':'image/jpeg',authorization:'Bearer '+S.token},body:blob});
+      const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Ошибка '+r.status);await refresh()}catch(x){err(x.message)}e.target.value=''};
+  $('#gDel').onclick=async()=>{try{await api('/chats/'+c.id+'/avatar/delete',{});await refresh()}catch(x){err(x.message)}};
+}
+
+/* ---------- модерация (только аккаунт с id 1) ---------- */
+async function admBadge(){try{const s=await api('/admin/summary');document.querySelectorAll('.adb').forEach(e=>e.textContent=(s.pending+s.appeals+s.reports)||'')}catch(e){}}
+async function showAdmin(my){
+  if(S.me.id!==1){location.hash='#/im';return}
+  const pg=$('#page'),tab=S.atab||'punish';pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  let sm;try{sm=await api('/admin/summary')}catch(x){fail(pg,my,x);return}
+  if(my!==rt)return;
+  document.querySelectorAll('.adb').forEach(e=>e.textContent=(sm.pending+sm.appeals+sm.reports)||'');
+  const tb=(k,t,n)=>`<button data-at="${k}" class="${tab===k?'on':''}">${t}${n?' '+n:''}</button>`;
+  pg.innerHTML=`<div class="card adm"><div class="pname" style="margin-bottom:8px">Наказать</div><div class="tabs2">${tb('punish','Наказать')}${tb('pending','На подтверждении',sm.pending)}${tb('appeals','Апелляции',sm.appeals)}${tb('reports','Жалобы',sm.reports)}${tb('active','Активные')}${tb('words','Слова')}</div><div id="abody"></div></div>`;
+  pg.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{S.atab=b.dataset.at;route()});
+  const body=$('#abody');
+  try{await ({punish:admPunish,pending:admPending,appeals:admAppeals,reports:admReports,active:admActive,words:admWords})[tab](body)}catch(x){body.innerHTML='<div class="empty">'+E(x.message)+'</div>'}
+}
+function admPunish(body){
+  body.innerHTML='<input class="inp" id="aq" placeholder="ID или имя пользователя" autocomplete="off"><div id="ares" style="margin-top:8px"></div><div id="aform"></div>';
+  let t;const find=async()=>{const q=$('#aq').value.trim();if(!q){$('#ares').innerHTML='';return}
+    try{const l=await api('/admin/find?q='+encodeURIComponent(q));$('#ares').innerHTML=l.map(x=>person(x,x.frozen?'<div class="acts"><span class="small">❄️ заморожен</span></div>':'')).join('')||'<div class="small">Никого не нашли</div>'}catch(e){}};
+  $('#aq').oninput=()=>{clearTimeout(t);t=setTimeout(find,250)};
+  $('#ares').onclick=e=>{const r=e.target.closest('[data-uid]');if(r){e.stopPropagation();admUser(+r.dataset.uid)}};
+  if(S.aUser)admUser(S.aUser);
+}
+async function admUser(id){
+  S.aUser=id;const f=$('#aform');if(!f)return;f.innerHTML='<div class="small" style="margin-top:8px">Загрузка...</div>';
+  let d;try{d=await api('/admin/user/'+id)}catch(x){f.innerHTML='<div class="small">'+E(x.message)+'</div>';return}
+  const u=d.user,fp=k=>d.fp.filter(x=>x.kind===k),last=k=>(fp(k)[0]||{}).value;
+  const line=(k,t)=>{const l=fp(k);return l.length?`<div class="small">${t}: ${l.slice(0,4).map(x=>`<code>${E(k==='ip'||k==='ua'?x.value:x.value.slice(0,10)+'…')}</code>${x.shared?` <span style="color:#c0392b">(совпадает ещё у ${x.shared})</span>`:''}`).join(', ')}</div>`:''};
+  const pen=p=>`<div class="arow"><b>${p.kind==='ban'?'Блокировка навсегда':p.pending?'Заморозка до решения':'Заморозка'}</b>${p.evasion?' · обход':''}<div class="small">${dt(p.created_at)} · ${fzBy(p)}${p.ends_at?' · до '+dt(p.ends_at):''}${p.lifted_at?' · снята '+dt(p.lifted_at):''}<br>${E(p.reason||'')}${p.evidence?'<br><i>'+E(p.evidence)+'</i>':''}</div></div>`;
+  const dis=k=>last(k)?'':' disabled';
+  f.innerHTML=`<div class="arow" style="margin-top:8px"><b>${E(u.name)}</b> <span class="small">id ${u.id}${u.username?' · @'+E(u.username):''} · ${E(u.email)}</span>${d.active?`<div style="margin:6px 0;color:#c0392b">${freezeHtml(d.active)}</div>`:''}${line('ip','IP')}${line('device','Браузер')}${line('hw','Устройство')}${line('ua','Последний браузер (UA)')}</div>
+  <h4 class="sh">Наказание</h4>
+  <label><input type="radio" name="atype" value="freeze" checked> Заморозка на время</label>
+  <div class="row2"><input class="inp" id="aval" type="number" min="1" value="1" style="width:100px"><select class="inp" id="aunit" style="width:140px"><option value="minutes">минут</option><option value="hours" selected>часов</option><option value="days">дней</option></select></div>
+  <label><input type="radio" name="atype" value="ban"> Блокировка навсегда</label>
+  <input class="inp" id="areason" placeholder="Причина (её увидит человек)" maxlength="300" style="margin-top:6px">
+  <div class="small" style="margin-top:8px">Дополнительно запретить регистрацию новых аккаунтов (аккаунт блокируется навсегда):</div>
+  <label><input type="checkbox" id="nip"${dis('ip')}> с IP ${last('ip')?E(last('ip')):'(нет данных)'}</label>
+  <label><input type="checkbox" id="ndev"${dis('device')}> из этого браузера${last('device')?'':' (нет данных)'}</label>
+  <label><input type="checkbox" id="nhw"${dis('hw')}> с этого устройства${last('hw')?'':' (нет данных)'}</label>
+  <div class="small">Осторожно: общий IP (общежитие, мобильный интернет) и одинаковые модели телефонов могут задеть других людей. Рядом с данными показано, у скольких других людей они совпадают.</div>
+  <div class="row2" style="margin-top:10px"><button class="btn" id="aGo">Наказать</button>${d.active?'<button class="btn ghost" id="aLift">Снять заморозку</button>':''}</div>
+  <div id="aMsg" class="small" style="margin-top:6px;color:#c0392b"></div>
+  <h4 class="sh">История наказаний</h4>${d.penalties.map(pen).join('')||'<div class="small">Наказаний не было</div>'}${d.penalties.length?'<button class="btn ghost" id="aClr" style="margin-top:8px;color:#c0392b">Очистить историю</button>':''}`;
+  ['nip','ndev','nhw'].forEach(i=>{const e=$('#'+i);e.onchange=()=>{if(e.checked)document.querySelector('[name=atype][value=ban]').checked=true}});
+  $('#aGo').onclick=async()=>{
+    const type=document.querySelector('[name=atype]:checked').value,net={ip:$('#nip').checked,device:$('#ndev').checked,hw:$('#nhw').checked},any=net.ip||net.device||net.hw;
+    const what=type==='ban'||any?'заблокировать навсегда':'заморозить на '+$('#aval').value+' '+$('#aunit').selectedOptions[0].text;
+    if(!confirm('Точно '+what+' пользователя '+u.name+'?'+(any?'\nРегистрация новых аккаунтов будет запрещена: '+[net.ip&&'IP',net.device&&'браузер',net.hw&&'устройство'].filter(Boolean).join(', ')+'.':'')))return;
+    $('#aMsg').textContent='';
+    try{await api('/admin/punish',{id,type,value:$('#aval').value,unit:$('#aunit').value,reason:$('#areason').value,net});admBadge();loadFrozen();admUser(id)}catch(x){$('#aMsg').textContent=x.message}};
+  if($('#aLift'))$('#aLift').onclick=async()=>{const netToo=confirm('Снять также запреты регистрации (IP, браузер, устройство), добавленные из-за этого человека?\nОК: снять всё. Отмена: снять только заморозку.');
+    try{await api('/admin/lift',{id,net:netToo});loadFrozen();admUser(id)}catch(x){alert(x.message)}};
+  if($('#aClr'))$('#aClr').onclick=async()=>{if(!confirm('Удалить всю историю наказаний, снять заморозку и запреты регистрации?'))return;
+    try{await api('/admin/clear',{id});loadFrozen();admUser(id)}catch(x){alert(x.message)}};
+}
+async function admPending(body){
+  const l=await api('/admin/pending');
+  body.innerHTML=l.map(p=>`<div class="arow"><b><span class="lnk" data-uid="${p.user_id}">${E(p.name)}</span></b> <span class="small">${dt(p.created_at)}</span><div class="small">${E(p.reason)}</div><div class="small"><i>${E(p.evidence||'')}</i></div><div class="row2" style="margin-top:6px"><button class="btn" data-pc="confirm" data-id="${p.id}">Подтвердить блокировку</button><button class="btn ghost" data-pc="cancel" data-id="${p.id}">Отменить</button></div></div>`).join('')||'<div class="empty">Нет нарушений, ожидающих подтверждения</div>';
+  body.querySelectorAll('[data-pc]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/admin/pending/'+b.dataset.pc,{id:+b.dataset.id});loadFrozen();route()}catch(x){alert(x.message);b.disabled=false}});
+}
+async function admAppeals(body){
+  const l=await api('/admin/appeals');
+  body.innerHTML=l.map(a=>`<div class="arow"><b><span class="lnk" data-uid="${a.user_id}">${E(a.name)}</span></b> <span class="small">${dt(a.created_at)}</span><div class="small">Наказание: ${a.kind==='ban'?'блокировка навсегда':a.pending?'заморозка до решения':'заморозка'}${a.ends_at?' до '+dt(a.ends_at):''} · ${a.auto?'автоматика':'администратор'}<br>${E(a.reason||'')}</div><div style="margin:6px 0">${E(a.text)}</div><div class="row2"><button class="btn" data-ad="1" data-id="${a.id}">Принять (снять заморозку)</button><button class="btn ghost" data-ad="0" data-id="${a.id}">Отклонить</button></div></div>`).join('')||'<div class="empty">Апелляций нет</div>';
+  body.querySelectorAll('[data-ad]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/admin/appeals/decide',{id:+b.dataset.id,accept:b.dataset.ad==='1'});loadFrozen();route()}catch(x){alert(x.message);b.disabled=false}});
+}
+async function admReports(body){
+  const l=await api('/admin/reports');
+  const kn={user:'на человека',post:'на запись',comment:'на комментарий'};
+  body.innerHTML=l.map(r=>`<div class="arow"><b>Жалоба ${kn[r.kind]}</b> <span class="small">${dt(r.created_at)} · от ${E(r.reporter)}</span><div class="small">На: <span class="lnk" data-uid="${r.user_id}">${E(r.target||'?')}</span></div>${r.excerpt?`<div style="margin:4px 0"><i>${E(r.excerpt)}</i></div>`:''}${r.reason?`<div class="small">Причина: ${E(r.reason)}</div>`:''}<div class="row2" style="margin-top:6px"><button class="btn" data-rp="${r.user_id}">Наказать</button><button class="btn ghost" data-rc="${r.id}">Закрыть</button></div></div>`).join('')||'<div class="empty">Новых жалоб нет</div>';
+  body.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{S.aUser=+b.dataset.rp;S.atab='punish';route()});
+  body.querySelectorAll('[data-rc]').forEach(b=>b.onclick=async()=>{try{await api('/admin/reports/close',{id:+b.dataset.rc});route()}catch(x){alert(x.message)}});
+}
+async function admActive(body){
+  const d=await api('/admin/active'),kn={ip:'IP',device:'браузер',hw:'устройство'};
+  body.innerHTML='<h4 class="sh" style="margin-top:0">Действующие заморозки и блокировки</h4>'+(d.pens.map(p=>`<div class="arow"><b><span class="lnk" data-uid="${p.user_id}">${E(p.name)}</span></b> · ${p.kind==='ban'?'навсегда':p.pending?'до решения':'до '+dt(p.ends_at)} · ${p.auto?'автоматика':'админ'}<div class="small">${E(p.reason||'')}</div><button class="btn ghost" data-lf="${p.user_id}" style="margin-top:4px">Снять</button></div>`).join('')||'<div class="small">Нет</div>')
+   +'<h4 class="sh">Запреты регистрации</h4>'+(d.nets.map(n=>`<div class="arow"><b>${kn[n.kind]}</b> <code>${E(n.kind==='ip'?n.value:n.value.slice(0,12)+'…')}</code><div class="small">из-за ${n.name?E(n.name):'удалённого аккаунта'} · ${dt(n.created_at)}</div><button class="btn ghost" data-nr="${n.id}" style="margin-top:4px">Убрать запрет</button></div>`).join('')||'<div class="small">Нет</div>');
+  body.querySelectorAll('[data-lf]').forEach(b=>b.onclick=async()=>{try{await api('/admin/lift',{id:+b.dataset.lf});loadFrozen();route()}catch(x){alert(x.message)}});
+  body.querySelectorAll('[data-nr]').forEach(b=>b.onclick=async()=>{try{await api('/admin/netban/remove',{id:+b.dataset.nr});route()}catch(x){alert(x.message)}});
+}
+async function admWords(body){
+  const l=await api('/admin/words'),wl={1:'лёгкое (20 мин)',3:'мат',10:'тяжёлое (до решения)'};
+  body.innerHTML=`<div class="small" style="margin-bottom:6px">Свои слова для автоматической модерации в дополнение к встроенному списку. Слово проверяется целиком (с учётом замены букв и повторов).</div><div class="row2"><input class="inp" id="wNew" placeholder="Слово" style="flex:1;min-width:140px" maxlength="40"><select class="inp" id="wW" style="width:200px"><option value="1">Лёгкое</option><option value="3" selected>Мат</option><option value="10">Тяжёлое</option></select><button class="btn" id="wAdd">Добавить</button></div><div id="wErr" class="small" style="color:#c0392b;margin:6px 0"></div>${l.map(w=>`<div class="arow"><b>${E(w.word)}</b> · ${wl[w.weight]||w.weight} <button class="mini" data-wd="${E(w.word)}" style="float:right">Удалить</button></div>`).join('')||'<div class="small">Своих слов пока нет</div>'}`;
+  $('#wAdd').onclick=async()=>{try{await api('/admin/words/add',{word:$('#wNew').value,weight:+$('#wW').value});route()}catch(x){$('#wErr').textContent=x.message}};
+  body.querySelectorAll('[data-wd]').forEach(b=>b.onclick=async()=>{try{await api('/admin/words/remove',{word:b.dataset.wd});route()}catch(x){alert(x.message)}});
+}
+
 async function showPeople(my){
   $('#page').innerHTML='<div class="card"><input class="inp" id="pq" placeholder="Поиск людей" autocomplete="off"><div id="pl"></div></div>';
   let t;
   const load=async()=>{try{const u=await api('/people?q='+encodeURIComponent($('#pq').value.trim()));if(my!==rt)return;
-    $('#pl').innerHTML=u.map(x=>`<div class="urow lnk" data-uid="${x.id}">${av(x.name,x.id,x.av)}<div><b>${E(x.name)}</b>${x.username?` <span class="small">@${E(x.username)}</span>`:''}${x.status?`<div class="small">${E(x.status)}</div>`:''}</div></div>`).join('')||'<div class="empty">Никого не нашли</div>'}catch(e){}};
+    $('#pl').innerHTML=u.map(x=>`<div class="urow lnk" data-uid="${x.id}">${av(x.name,x.id,x.av)}<div><b>${E(x.name)}${fzm(x.id)}</b>${x.username?` <span class="small">@${E(x.username)}</span>`:''}${x.status?`<div class="small">${E(x.status)}</div>`:''}</div></div>`).join('')||'<div class="empty">Никого не нашли</div>'}catch(e){}};
   $('#pq').oninput=()=>{clearTimeout(t);t=setTimeout(load,250)};load();
 }
 function square(file){return new Promise((ok,no)=>{const img=new Image(),u=URL.createObjectURL(file);
@@ -837,24 +1064,30 @@ $('#page').addEventListener('click',e=>{if(e.target.closest('button'))return;con
 
 /* ---------- запуск ---------- */
 function start(){
-  $('#auth').hidden=true;$('#app').hidden=false;$('#meName').textContent=S.me.name;
+  $('#auth').hidden=true;$('#app').hidden=false;setMe();
   $('#meName').onclick=()=>go('me');
   document.querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{closeDrawer();go(el.dataset.go)});
   $('#burger').onclick=openDrawer;$('#dbg').onclick=closeDrawer;$('#dLogout').onclick=logout;$('#navback').onclick=()=>{location.hash='#/im'};
   addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
   addEventListener('hashchange',route);route();
-  S.chatsP=loadChats().catch(()=>{});connectWS();frBadge();loadOnline();
-  api('/profile/'+S.me.id).then(p=>{S.me.username=p.username;S.me.name=p.name;S.me.av=p.avatar_v;store.set('ari_me',JSON.stringify(S.me));$('#meName').textContent=p.name}).catch(()=>{});
+  S.chatsP=loadChats().catch(()=>{});connectWS();frBadge();loadOnline();loadFrozen();
+  if(S.me.id===1){$('#mAdmin').hidden=false;$('#dAdmin').hidden=false;admBadge();setInterval(admBadge,60000)}
+  api('/profile/'+S.me.id).then(p=>{S.me.username=p.username;S.me.name=p.name;S.me.av=p.avatar_v;store.set('ari_me',JSON.stringify(S.me));setMe()}).catch(()=>{});
 }
 document.querySelectorAll('[data-app]').forEach(e=>e.textContent=APP_NAME);document.title=APP_NAME;
 fetch('/api/config').then(r=>r.json()).then(c=>{$('#rInv').hidden=!c.invite;$('#rInv').required=!!c.invite;if(c.code)$('#rBtn').textContent='Получить код на почту'}).catch(()=>{});
 /* ---------- установка и уведомления ---------- */
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='open'&&e.data.hash)location.hash=e.data.hash})}
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 let deferredInstall=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('#dInstall').hidden=false});
-$('#dInstall').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;$('#dInstall').hidden=true;closeDrawer()};
-if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!(matchMedia('(display-mode: standalone)').matches||navigator.standalone))$('#dIos').hidden=false;
-$('#notifBtn').onclick=$('#dNotif').onclick=askNotif;notifUi();
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});
+async function doInstall(){
+  closeDrawer();
+  if(deferredInstall){deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;return}
+  infoBox('Как установить приложение','<div class="guide">'+guideHtml()+'</div>')}
+if(!standalone){$('#instBtn').hidden=false;$('#dInstall').hidden=false}
+$('#instBtn').onclick=$('#dInstall').onclick=doInstall;
+addEventListener('appinstalled',()=>{$('#instBtn').hidden=true;$('#dInstall').hidden=true});
 if(S.token&&S.me)start();else $('#auth').hidden=false;
 </script>
 </body>
