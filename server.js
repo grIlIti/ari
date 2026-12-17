@@ -69,6 +69,11 @@ CREATE TABLE IF NOT EXISTS net_bans(id SERIAL PRIMARY KEY, kind TEXT NOT NULL, v
 CREATE TABLE IF NOT EXISTS appeals(id SERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, penalty_id INT REFERENCES penalties(id) ON DELETE CASCADE, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', created_at TIMESTAMPTZ DEFAULT now(), decided_at TIMESTAMPTZ);
 CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, reporter_id INT REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, target_id BIGINT NOT NULL, user_id INT, reason TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', created_at TIMESTAMPTZ DEFAULT now());
 CREATE TABLE IF NOT EXISTS bad_words(word TEXT PRIMARY KEY, weight INT NOT NULL);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emoji TEXT;
+CREATE TABLE IF NOT EXISTS user_badges(user_id INT REFERENCES users(id) ON DELETE CASCADE, badge TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY(user_id, badge));
+CREATE TABLE IF NOT EXISTS gifts(id SERIAL PRIMARY KEY, from_id INT REFERENCES users(id) ON DELETE CASCADE, to_id INT REFERENCES users(id) ON DELETE CASCADE, gift TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', anon BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ DEFAULT now());
+CREATE INDEX IF NOT EXISTS gifts_to ON gifts(to_id, id DESC);
+CREATE TABLE IF NOT EXISTS msg_reactions(message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE, user_id INT REFERENCES users(id) ON DELETE CASCADE, emoji TEXT NOT NULL, PRIMARY KEY(message_id, user_id));
 `;
 
 // ---------- вспомогательное ----------
@@ -145,6 +150,7 @@ const memberIds = async chat => (await pool.query('SELECT user_id FROM members W
 // сообщение вместе с данными о вложении (сам файл не отдаём, его скачивают отдельно)
 const MSG_SEL = `SELECT m.id,m.user_id,u.name,u.avatar_v AS av,m.text,m.created_at,m.edited_at,m.service,
   (SELECT json_build_object('id',r.id,'name',ru.name,'text',left(r.text,120),'kind',rf.kind,'fname',rf.name) FROM messages r JOIN users ru ON ru.id=r.user_id LEFT JOIN files rf ON rf.id=r.file_id WHERE r.id=m.reply_to) AS reply,
+  (SELECT COALESCE(json_object_agg(emoji,uids),'{}'::json) FROM (SELECT emoji,json_agg(user_id) AS uids FROM msg_reactions WHERE message_id=m.id GROUP BY emoji) t) AS reactions,
   CASE WHEN f.id IS NULL THEN NULL ELSE json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size,'kind',f.kind,'duration',f.duration,'gone',(f.data IS NULL)) END AS file
   FROM messages m JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.file_id`;
 const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 200;
@@ -1056,7 +1062,7 @@ app.get('/api/admin/user/:id', adm, ah(async (req, res) => {
   if (!user) return bad(res, 'Пользователь не найден', 404);
   const fp = (await pool.query('SELECT f.kind,f.value,f.last_seen,(SELECT count(DISTINCT o.user_id) FROM user_fp o WHERE o.kind=f.kind AND o.value=f.value AND o.user_id<>f.user_id)::int AS shared FROM user_fp f WHERE f.user_id=$1 ORDER BY f.last_seen DESC LIMIT 60', [id])).rows;
   const penalties = (await pool.query('SELECT * FROM penalties WHERE user_id=$1 ORDER BY id DESC LIMIT 100', [id])).rows;
-  res.json({ user, fp, penalties: penalties.map(p => Object.assign(penaltyInfo(p), { evidence: p.evidence })), active: penaltyInfo(await activePenalty(id)) });
+  res.json({ user, fp, penalties: penalties.map(p => Object.assign(penaltyInfo(p), { evidence: p.evidence })), active: penaltyInfo(await activePenalty(id)), badges: (await pool.query('SELECT badge FROM user_badges WHERE user_id=$1', [id])).rows.map(r => r.badge) });
 }));
 app.post('/api/admin/punish', adm, ah(async (req, res) => {
   const id = parseInt(req.body.id);
@@ -1157,6 +1163,90 @@ app.post('/api/admin/words/remove', adm, ah(async (req, res) => {
   await pool.query('DELETE FROM bad_words WHERE word=$1', [String(req.body.word || '')]);
   await loadWords();
   res.json({ ok: true });
+}));
+
+// ---------- «как в ВК»: значки, эмодзи-статус, подарки, реакции ----------
+const BADGE_INFO = {
+  check: { icon: 'check', name: 'Проверенный аккаунт', desc: 'Администратор подтвердил, что этот аккаунт настоящий.' },
+  mod: { icon: '🛡️', name: 'Модератор', desc: 'Помогает следить за порядком на сайте.' },
+  vip: { icon: '💎', name: 'VIP', desc: 'Особый гость сайта.' },
+  dev: { icon: '🛠️', name: 'Разработчик', desc: 'Участвовал в создании сайта.' },
+  early: { icon: '🌱', name: 'Ранний пользователь', desc: 'Один из первых, кто пришёл на сайт.' },
+  founder: { icon: '👑', name: 'Основатель сайта', desc: 'Создал этот сайт.' },
+};
+const BADGES = ['check', 'mod', 'vip', 'dev', 'early']; // их выдаёт администратор («Основатель» у id 1 ставится сам)
+const STATUS_EMOJI = '😎 😊 😍 🥰 😇 🤩 🥳 😴 🤔 🤓 😏 🙃 🤗 😈 👻 💀 🤖 👽 🐱 🐶 🦊 🐼 🦄 🐸 🌸 🌈 ⭐ 🔥 ✨ 💎 👑 🎧 🎮 🎨 📚 ⚽ 🏀 🎸 ☕ 🍕 🍓 🚀 🌍 💻 ❤️ 💙 💜 🖤 ☀️ 🌙'.split(' ');
+const GIFT_LIST = [
+  { id: 'rose', icon: '🌹', name: 'Роза' }, { id: 'cake', icon: '🎂', name: 'Торт' }, { id: 'bear', icon: '🧸', name: 'Мишка' }, { id: 'gift', icon: '🎁', name: 'Подарок' },
+  { id: 'diamond', icon: '💎', name: 'Бриллиант' }, { id: 'trophy', icon: '🏆', name: 'Кубок' }, { id: 'balloon', icon: '🎈', name: 'Шарик' }, { id: 'coffee', icon: '☕', name: 'Кофе' },
+  { id: 'clover', icon: '🍀', name: 'Клевер' }, { id: 'fire', icon: '🔥', name: 'Огонь' }, { id: 'unicorn', icon: '🦄', name: 'Единорог' }, { id: 'heart', icon: '💖', name: 'Сердечко' },
+  { id: 'star', icon: '🌟', name: 'Звезда' }, { id: 'pizza', icon: '🍕', name: 'Пицца' }, { id: 'crown', icon: '👑', name: 'Корона' }, { id: 'rocket', icon: '🚀', name: 'Ракета' },
+];
+const REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🔥'];
+
+app.get('/api/meta', auth, (req, res) => res.json({ badges: BADGE_INFO, assignable: BADGES, emoji: STATUS_EMOJI, gifts: GIFT_LIST, reactions: REACTIONS }));
+app.get('/api/decor', auth, ah(async (req, res) => {
+  const rows = (await pool.query('SELECT u.id,u.emoji,(SELECT array_agg(b.badge ORDER BY b.created_at) FROM user_badges b WHERE b.user_id=u.id) AS badges FROM users u WHERE u.emoji IS NOT NULL OR u.id=1 OR EXISTS(SELECT 1 FROM user_badges b WHERE b.user_id=u.id)')).rows;
+  res.json(rows.map(r => ({ id: r.id, emoji: r.emoji, badges: (r.id === ADMIN_ID ? ['founder'] : []).concat(r.badges || []) })));
+}));
+app.post('/api/me/emoji', auth, ah(async (req, res) => {
+  const e = String(req.body.emoji || '');
+  if (e && !STATUS_EMOJI.includes(e)) return bad(res, 'Выберите смайлик из списка');
+  await pool.query('UPDATE users SET emoji=$1 WHERE id=$2', [e || null, req.uid]);
+  broadcast({ type: 'decor' });
+  res.json({ ok: true });
+}));
+app.post('/api/admin/badges', adm, ah(async (req, res) => {
+  const id = parseInt(req.body.id);
+  if (!Number.isInteger(id)) return bad(res, 'Неверный запрос');
+  const list = (Array.isArray(req.body.badges) ? req.body.badges : []).filter(b => BADGES.includes(b));
+  await pool.query('DELETE FROM user_badges WHERE user_id=$1', [id]);
+  for (const b of list) await pool.query('INSERT INTO user_badges(user_id,badge) VALUES($1,$2) ON CONFLICT DO NOTHING', [id, b]);
+  broadcast({ type: 'decor' });
+  res.json({ ok: true });
+}));
+
+// подарки
+app.get('/api/gifts/:uid', auth, ah(async (req, res) => {
+  const id = parseInt(req.params.uid);
+  if (!Number.isInteger(id)) return bad(res, 'Неверный запрос');
+  const total = (await pool.query('SELECT count(*)::int AS n FROM gifts WHERE to_id=$1', [id])).rows[0].n;
+  const items = (await pool.query('SELECT g.id,g.gift,g.message,g.anon,g.created_at, CASE WHEN g.anon THEN NULL ELSE g.from_id END AS from_id, CASE WHEN g.anon THEN NULL ELSE u.name END AS from_name FROM gifts g JOIN users u ON u.id=g.from_id WHERE g.to_id=$1 ORDER BY g.id DESC LIMIT 30', [id])).rows;
+  res.json({ total, items });
+}));
+app.post('/api/gifts/send', auth, limit(10, 3600000), ah(async (req, res) => {
+  const to = parseInt(req.body.to), gift = String(req.body.gift || ''), message = String(req.body.message || '').trim().slice(0, 140), anon = !!req.body.anon;
+  if (!Number.isInteger(to) || to === req.uid) return bad(res, 'Нельзя подарить подарок этому человеку');
+  if (!GIFT_LIST.some(g => g.id === gift)) return bad(res, 'Выберите подарок');
+  if (!(await pool.query('SELECT 1 FROM users WHERE id=$1', [to])).rowCount) return bad(res, 'Пользователь не найден', 404);
+  if ((await pool.query('SELECT 1 FROM blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)', [req.uid, to])).rowCount) return bad(res, 'Нельзя отправить подарок этому пользователю', 403);
+  if (message && moderate(message)) return bad(res, 'Сообщение нарушает правила сайта');
+  await pool.query('INSERT INTO gifts(from_id,to_id,gift,message,anon) VALUES($1,$2,$3,$4,$5)', [req.uid, to, gift, message, anon]);
+  push([to], { type: 'gift', anon, from: anon ? null : req.uid });
+  if (pushOn && !online.has(to)) {
+    const n = (await pool.query('SELECT name FROM users WHERE id=$1', [req.uid])).rows[0];
+    sendPush([to], { title: 'Новый подарок', body: anon || !n ? 'Вам подарили подарок' : n.name + ' подарил(а) вам подарок', tag: 'gift', url: '/#/u/' + to }).catch(() => {});
+  }
+  res.json({ ok: true });
+}));
+
+// реакции на сообщения (одна реакция от человека на сообщение)
+async function reactionsOf(mid) {
+  return (await pool.query("SELECT COALESCE(json_object_agg(emoji,uids),'{}'::json) AS r FROM (SELECT emoji,json_agg(user_id) AS uids FROM msg_reactions WHERE message_id=$1 GROUP BY emoji) t", [mid])).rows[0].r;
+}
+app.post('/api/messages/:id/react', auth, limit(120, 600000), ah(async (req, res) => {
+  const id = parseInt(req.params.id), e = req.body.emoji;
+  const m = Number.isInteger(id) ? (await pool.query('SELECT chat_id FROM messages WHERE id=$1', [id])).rows[0] : null;
+  if (!m || !(await isMember(m.chat_id, req.uid))) return bad(res, 'Нет доступа', 403);
+  const ge = await chatGuard(m.chat_id, req.uid); if (ge) return bad(res, ge, 403);
+  if (e === null || e === '' || e === undefined) await pool.query('DELETE FROM msg_reactions WHERE message_id=$1 AND user_id=$2', [id, req.uid]);
+  else {
+    if (!REACTIONS.includes(e)) return bad(res, 'Неверная реакция');
+    await pool.query('INSERT INTO msg_reactions(message_id,user_id,emoji) VALUES($1,$2,$3) ON CONFLICT(message_id,user_id) DO UPDATE SET emoji=$3', [id, req.uid, e]);
+  }
+  const r = await reactionsOf(id);
+  push(await memberIds(m.chat_id), { type: 'react', chat_id: m.chat_id, id: String(id), reactions: r });
+  res.json({ reactions: r });
 }));
 
 app.use(express.static(path.join(__dirname, 'public')));
