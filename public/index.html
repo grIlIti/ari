@@ -155,7 +155,7 @@ img.av{object-fit:cover;background:#dfe5ec}
 .row.on .avw.onl::after{border-color:var(--blue)}
 .m.pending .tx,.m.pending .pic,.m.pending .fileb{opacity:.5}
 .m.failed .tx{color:#c0392b}.fl{color:#c0392b;font-size:12px;cursor:pointer}
-.mine-acts{display:none;gap:14px;margin-top:2px;font-size:12px}.m.sel .mine-acts{display:flex}
+.mine-acts{display:none;gap:14px;margin-top:2px;font-size:12px;flex-wrap:wrap;align-items:center}.m.sel .mine-acts{display:flex}
 .mine-acts a{color:var(--lk);cursor:pointer}.m.own{cursor:pointer}
 .edt{color:var(--mu);font-size:11px;margin-left:6px}
 .editbar{display:flex;justify-content:space-between;align-items:center;padding:6px 16px;background:#eef3f8;color:var(--lk);font-size:12px;border-top:1px solid var(--line)}
@@ -207,6 +207,16 @@ em:empty{display:none!important}
 #frz{margin-top:12px;padding:10px;background:#eef3f8;border-radius:6px}
 .adm label{display:flex;gap:6px;align-items:center;margin:4px 0}
 .arow{border-top:1px solid var(--line);padding:8px 0}.arow .small{overflow-wrap:anywhere}.arow code{font-size:12px}
+.bd{margin-left:4px;cursor:pointer;display:inline-block;vertical-align:-2px}.bd svg{width:15px;height:15px}.em{margin-left:4px}
+.emop2{display:flex;flex-wrap:wrap;gap:4px}.eb{border:0;background:#eef1f5;border-radius:8px;font-size:22px;padding:4px 8px;cursor:pointer}.eb.on{background:#a9c3e3}
+.giftgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.gsel{border:2px solid transparent;background:#f4f7fb;border-radius:8px;padding:6px 2px;cursor:pointer;font-size:28px;display:flex;flex-direction:column;align-items:center;font-family:inherit}
+.gsel small{font-size:11px;color:var(--mu)}.gsel.on{border-color:var(--blue);background:#e5eef8}
+.giftrow{display:flex;flex-wrap:wrap;gap:6px}.gi{font-size:26px;cursor:pointer;line-height:1}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#333;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.rxs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.rxc{background:#eef1f5;border-radius:12px;padding:1px 8px;font-size:12px;cursor:pointer}.rxc.mine{background:#dde8f5;color:var(--lk)}
+.rxpick{display:flex;gap:8px;font-size:18px}.rxpick a{text-decoration:none;cursor:pointer}
 :focus-visible{outline:2px solid #6b9ad0;outline-offset:1px}
 @media (max-width:760px){
  .menu{display:none}.layout{padding-left:0;padding-right:0;padding-bottom:0}.main{border-radius:0}
@@ -260,7 +270,7 @@ em:empty{display:none!important}
 const $=s=>document.querySelector(s);
 const E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null,onl:new Set(),seq:0,more:{},drafts:{},typ:{},lt:0,fz:new Map(),guide:null};
+const S={token:store.get('ari_token'),me:JSON.parse(store.get('ari_me')||'null'),chats:[],cur:null,msgs:{},ws:null,retry:0,reg:null,onl:new Set(),seq:0,more:{},drafts:{},typ:{},lt:0,fz:new Map(),guide:null,dc:new Map(),meta:null};
 const APP_NAME='Ари Мессенджер';
 const COL=['#7a9cc6','#c68a7a','#8cc07a','#b07ac6','#c6b47a','#7ac6bf','#c67a9d'];
 const onl=id=>S.onl.has(id);
@@ -363,7 +373,7 @@ function drawMsgs(force){
     if(m.service){prev=null;return `<div class="day"><span>${E(m.name)} ${E(m.text)}</span></div>`}
     const nd=!prev||new Date(prev.created_at).toDateString()!==new Date(m.created_at).toDateString();const head=nd||prev.user_id!==m.user_id||new Date(m.created_at)-new Date(prev.created_at)>300000;prev=m;
     const own=m.user_id===S.me.id&&!m.tmp&&!m.failed,real=!m.tmp&&!m.failed;
-    return `${nd?`<div class="day"><span>${dayLabel(m.created_at)}</span></div>`:''}<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}${real?' real':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span>${fzm(m.user_id)}<small>${tm(m.created_at)}</small></div>`:''}${quoteHtml(m)}${attHtml(m)}${m.text?`<div class="tx">${linkify(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${real?`<div class="mine-acts"><a data-reply>Ответить</a>${own?'<a data-edit>Изменить</a><a data-del>Удалить</a>':''}</div>`:''}</div></div>`;
+    return `${nd?`<div class="day"><span>${dayLabel(m.created_at)}</span></div>`:''}<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}${real?' real':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span>${fzm(m.user_id)}<small>${tm(m.created_at)}</small></div>`:''}${quoteHtml(m)}${attHtml(m)}${m.text?`<div class="tx">${linkify(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${rxHtml(m)}${real?`<div class="mine-acts"><span class="rxpick">${(S.meta?S.meta.reactions:[]).map(e=>`<a data-mrx="${e}">${e}</a>`).join('')}</span><a data-reply>Ответить</a>${own?'<a data-edit>Изменить</a><a data-del>Удалить</a>':''}</div>`:''}</div></div>`;
   }).join(''):'<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>');
   if(near)el.scrollTop=el.scrollHeight;
   hydrate(el,near);
@@ -416,6 +426,7 @@ $('#chat').addEventListener('click',e=>{
   if(e.target.closest('[data-edit]')){startEdit(m.dataset.mid);return}
   if(e.target.closest('[data-del]')){delMsg(m.dataset.mid);return}
   if(e.target.closest('[data-reply]')){startReply(m.dataset.mid);return}
+  const mx=e.target.closest('[data-mrx]');if(mx){reactMsg(m.dataset.mid,mx.dataset.mrx);return}
   if(m.classList.contains('real')&&!e.target.closest('a,audio,img,[data-uid],[data-dl]')){
     const on=m.classList.contains('sel');document.querySelectorAll('#ms .m.sel').forEach(x=>x.classList.remove('sel'));if(!on)m.classList.add('sel')}
 });
@@ -510,7 +521,12 @@ const freezeHtml=i=>E(freezeText(i)).replace(/\n/g,'<br>');
 function infoBox(t,html){$('#ibt').textContent=t;$('#ibb').innerHTML=html;$('#info').hidden=false}
 $('#ibx').onclick=()=>{$('#info').hidden=true};
 $('#info').onclick=e=>{if(e.target.id==='info')$('#info').hidden=true};
-const fzm=id=>S.fz.has(id)?`<span class="fz" data-fz="${id}" title="Аккаунт заморожен">❄️</span>`:'';
+const CHECK_SVG='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#5181b8"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const bdg=b=>{const i=(S.meta&&S.meta.badges[b])||{icon:'•',name:b};return `<span class="bd" data-bd="${b}" title="${E(i.name)}">${i.icon==='check'?CHECK_SVG:i.icon}</span>`};
+const dcm=id=>{const d=S.dc.get(id);return d?d.b.map(bdg).join('')+(d.e?`<span class="em" title="Эмодзи-статус">${d.e}</span>`:''):''};
+const fzm=id=>dcm(id)+(S.fz.has(id)?`<span class="fz" data-fz="${id}" title="Аккаунт заморожен">❄️</span>`:'');
+document.addEventListener('click',e=>{const b=e.target.closest('[data-bd]');if(!b)return;e.stopPropagation();e.preventDefault();
+  const i=S.meta&&S.meta.badges[b.dataset.bd];if(i)infoBox(i.name,'<div style="font-size:32px;margin-bottom:6px">'+(i.icon==='check'?CHECK_SVG.replace('<svg','<svg width="40" height="40"'):i.icon)+'</div><div>'+E(i.desc)+'</div>')},true);
 async function showFreezeInfo(id){try{const i=await api('/freeze/'+id);infoBox('Аккаунт заморожен',i?'<div>'+freezeHtml(i)+'</div>':'Заморозка уже снята.')}catch(x){alert(x.message)}}
 document.addEventListener('click',e=>{const f=e.target.closest('[data-fz]');if(!f)return;e.stopPropagation();e.preventDefault();showFreezeInfo(+f.dataset.fz)},true);
 async function loadFrozen(){
@@ -527,8 +543,12 @@ async function showPenalties(uid,name){
 async function report(kind,id){const reason=prompt('Опишите, что не так (по желанию):');if(reason===null)return;try{await api('/reports',{kind,id,reason});alert('Жалоба отправлена. Спасибо!')}catch(x){alert(x.message)}}
 $('#page').addEventListener('click',e=>{
   const p=e.target.closest('[data-pen]');if(p){showPenalties(+p.dataset.pen,p.dataset.pn);return}
-  const r=e.target.closest('[data-rep]');if(r)report(r.dataset.rep,+r.dataset.id)});
-function setMe(){const el=$('#meAv');if(el)el.innerHTML=av(S.me.name,S.me.id,S.me.av,true);$('#meName').textContent=S.me.name}
+  const r=e.target.closest('[data-rep]');if(r){report(r.dataset.rep,+r.dataset.id);return}
+  const g=e.target.closest('[data-gift]');if(g){giftDialog(+g.dataset.gift,g.dataset.gn);return}
+  const gl=e.target.closest('[data-giftlist]');if(gl){giftList(+gl.dataset.giftlist);return}
+  const gv=e.target.closest('[data-giftview]');if(gv){giftView(+gv.dataset.giftview);return}
+  if(e.target.closest('[data-emo]'))emojiPicker()});
+function setMe(){const el=$('#meAv');if(el)el.innerHTML=av(S.me.name,S.me.id,S.me.av,true);$('#meName').innerHTML=E(S.me.name)+dcm(S.me.id)}
 $('#meAv').onclick=$('#meName').onclick=()=>go('me');
 
 const RULES_HTML=`<ol>
@@ -578,6 +598,45 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-gos],[data-gbr]');if(!b)return;
   const g=S.guide;if(b.dataset.gos){g.os=b.dataset.gos;g.br=BROWSERS[g.os][0]}else g.br=b.dataset.gbr;
   const box=b.closest('.guide');if(box)box.innerHTML=guideHtml()});
+
+/* ---------- как в ВК: эмодзи-статус, подарки, реакции ---------- */
+function toast(t){let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';document.body.appendChild(e)}e.textContent=t;e.className='show';clearTimeout(e._t);e._t=setTimeout(()=>{e.className=''},3000)}
+async function loadDecor(){
+  try{S.dc=new Map((await api('/decor')).map(x=>[x.id,{e:x.emoji,b:x.badges||[]}]));setMe();renderList();if(S.cur&&$('#ms'))drawMsgs();
+    if(/^#\/(u|friends|people|subs|c|news)(\/|$)/.test(location.hash))route()}catch(e){}}
+function emojiPicker(){
+  if(!S.meta)return;
+  const cur=(S.dc.get(S.me.id)||{}).e||'';
+  infoBox('Эмодзи-статус','<div class="small" style="margin-bottom:8px">Смайлик будет стоять рядом с вашим именем везде на сайте.</div><div class="emop2">'+S.meta.emoji.map(x=>`<button type="button" class="eb${x===cur?' on':''}" data-setemo="${x}">${x}</button>`).join('')+'</div><button class="btn ghost" data-setemo="" style="margin-top:10px">Убрать смайлик</button>');
+}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-setemo]');if(!b)return;
+  try{await api('/me/emoji',{emoji:b.dataset.setemo});$('#info').hidden=true;await loadDecor()}catch(x){alert(x.message)}});
+const giftOf=id=>(S.meta&&S.meta.gifts.find(g=>g.id===id))||{icon:'🎁',name:'Подарок'};
+async function loadGifts(id){
+  const box=$('#pGifts');if(!box)return;
+  try{const d=await api('/gifts/'+id);if(!$('#pGifts'))return;S.giftItems=d.items;
+    $('#pGifts').innerHTML=`<div class="small" style="margin-bottom:4px"><span class="lnk" data-giftlist="${id}" style="color:var(--lk)">Подарки <b>${d.total}</b></span></div>`+(d.items.length?`<div class="giftrow">${d.items.slice(0,12).map(g=>`<span class="gi" data-giftview="${g.id}" title="${E(giftOf(g.gift).name)}">${giftOf(g.gift).icon}</span>`).join('')}</div>`:'<div class="small">Пока нет подарков</div>')}catch(e){}}
+function giftLine(g){const gf=giftOf(g.gift);return `<div class="pen"><span style="font-size:24px">${gf.icon}</span> <b>${E(gf.name)}</b><div class="small">${g.from_id?'от <span class="lnk" data-uid="'+g.from_id+'" style="color:var(--lk)">'+E(g.from_name)+'</span>':'от анонима'} · ${dt(g.created_at)}${g.message?'<br><i>'+E(g.message)+'</i>':''}</div></div>`}
+function giftView(id){const g=(S.giftItems||[]).find(x=>x.id===id);if(g)infoBox('Подарок',giftLine(g))}
+function giftList(){infoBox('Подарки',(S.giftItems||[]).map(giftLine).join('')||'<div class="small">Пока нет подарков</div>')}
+function giftDialog(to,name){
+  if(!S.meta)return;
+  infoBox('Подарок для '+name,`<div class="giftgrid">${S.meta.gifts.map(g=>`<button type="button" class="gsel" data-gsel="${g.id}" title="${E(g.name)}">${g.icon}<small>${E(g.name)}</small></button>`).join('')}</div><input class="inp" id="gMsg" maxlength="140" placeholder="Сообщение (необязательно)" style="margin-top:8px"><label style="display:flex;gap:6px;align-items:center;margin:8px 0"><input type="checkbox" id="gAnon"> Отправить анонимно</label><button class="btn" id="gSend" disabled>Отправить подарок</button><div id="gErr2" class="small" style="color:#c0392b;margin-top:6px"></div>`);
+  let sel=null;
+  $('#ibb').querySelectorAll('[data-gsel]').forEach(b=>b.onclick=()=>{sel=b.dataset.gsel;$('#ibb').querySelectorAll('[data-gsel]').forEach(x=>x.classList.toggle('on',x===b));$('#gSend').disabled=false});
+  $('#gSend').onclick=async()=>{$('#gSend').disabled=true;
+    try{await api('/gifts/send',{to,gift:sel,message:$('#gMsg').value,anon:$('#gAnon').checked});$('#info').hidden=true;toast('Подарок отправлен 🎁');if(/^#\/u\//.test(location.hash))route()}
+    catch(x){$('#gErr2').textContent=x.message;$('#gSend').disabled=false}};
+}
+const rxHtml=m=>{const r=m.reactions||{},ks=Object.keys(r);
+  return ks.length?'<div class="rxs">'+ks.map(e=>`<span class="rxc${r[e].includes(S.me.id)?' mine':''}" data-mrx="${e}">${e} ${r[e].length}</span>`).join('')+'</div>':''};
+async function reactMsg(mid,emoji){
+  const m=(S.msgs[S.cur]||[]).find(x=>String(x.id)===String(mid));if(!m)return;
+  const mine=Object.keys(m.reactions||{}).find(e=>(m.reactions[e]||[]).includes(S.me.id));
+  try{const r=await api('/messages/'+mid+'/react',{emoji:mine===emoji?null:emoji});applyReact(S.cur,mid,r.reactions)}catch(x){alert(x.message)}}
+function applyReact(chatId,id,reactions){
+  const arr=S.msgs[chatId],m=arr&&arr.find(x=>String(x.id)===String(id));
+  if(m){m.reactions=reactions;if(S.cur===chatId)drawMsgs()}}
 
 /* ---------- мелочи: ссылки, даты, «печатает», уведомления, смайлики ---------- */
 function linkify(t){
@@ -638,7 +697,7 @@ function connectWS(){
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='+encodeURIComponent(S.token));
   S.ws=ws;
   ws.onopen=()=>{loadOnline();if(S.retry){S.retry=0;loadChats().then(()=>{if(S.cur){delete S.msgs[S.cur];openChat(S.cur)}}).catch(()=>{})}else S.retry=0};
-  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='freeze'){loadFrozen()}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
+  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='decor'){loadDecor()}else if(d.type==='gift'){toast('Вам подарили подарок 🎁');if(/^#\/u\//.test(location.hash))route()}else if(d.type==='react'){applyReact(d.chat_id,d.id,d.reactions)}else if(d.type==='freeze'){loadFrozen()}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
   ws.onclose=e=>{if(e&&e.code===4001)loadOnline();if(S.token){S.retry=Math.min((S.retry||500)*2,15000);setTimeout(connectWS,S.retry)}};
 }
 
@@ -708,10 +767,11 @@ async function showProfile(ref,my){
   if(!p.self){
     if(p.blocked==='me')btns='<div class="small">Вы заблокировали этого пользователя</div><button class="btn ghost" data-blk="remove">Разблокировать</button>';
     else if(p.blocked==='them')btns='<div class="small">Пользователь ограничил вам доступ</div>';
-    else btns+='<button class="btn ghost" data-blk="add" style="color:#c0392b">Заблокировать</button>';
+    else btns+='<button class="btn ghost" data-gift="'+p.id+'" data-gn="'+E(p.name)+'">Подарить подарок</button><button class="btn ghost" data-blk="add" style="color:#c0392b">Заблокировать</button>';
   }
   const created=new Date(p.created_at).toLocaleString('ru-RU',{dateStyle:'long',timeStyle:'short'});
-  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav${onl(p.id)||p.online?' onl':''}" data-ou="${p.id}" style="background:${COL[p.id%COL.length]}">${fzS?'<img src="/frozen.png" alt="">':p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${btns}<div class="sub"><b>Сообщество</b>${p.community?`<div class="urow lnk" data-cid="${p.community.id}" style="padding:6px 0">${cav(p.community.name,p.community.id,p.community.av)}<div class="grow"><b style="display:block">${E(p.community.name)}</b><div class="small">Подписчиков: ${p.community.subscribers}</div></div></div>`:(p.self?'Не привязано. Откройте своё сообщество и нажмите «Прикрепить к странице».':'Не привязано')}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}${fzS?`<span class="fz" data-fz="${p.id}" title="Аккаунт заморожен">❄️</span>`:''}${isBday(p.birthday)?' 🎂':''}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.username?`<div class="small">@${E(p.username)}</div>`:''}${fzS?'<div class="pstatus">❄️ Аккаунт заморожен</div>':(p.status?`<div class="pstatus">${E(p.status)}</div>`:'')}<div class="cnt"><span${p.can_lists?` class="lnk" data-friends="${E(fref)}"`:''}><b>${p.friends}</b><i>Друзья</i></span><span${p.can_lists?` class="lnk" data-subs="${E(fref)}"`:''}><b>${p.subscriptions}</b><i>Читаемые</i></span></div><div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}<div class="small" style="margin-top:14px">Аккаунт создан: ${E(created)}</div><div style="margin-top:8px"><button class="mini" data-pen="${p.id}" data-pn="${E(p.name)}">История наказаний</button>${p.self?'':`<button class="mini" data-rep="user" data-id="${p.id}">Пожаловаться</button>`}</div></div></div>`;
+  pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav${onl(p.id)||p.online?' onl':''}" data-ou="${p.id}" style="background:${COL[p.id%COL.length]}">${fzS?'<img src="/frozen.png" alt="">':p.avatar_v?`<img src="/api/avatar/${p.id}?v=${p.avatar_v}" alt="">`:E(p.name.trim()[0].toUpperCase())}</div>${btns}<div class="sub"><b>Сообщество</b>${p.community?`<div class="urow lnk" data-cid="${p.community.id}" style="padding:6px 0">${cav(p.community.name,p.community.id,p.community.av)}<div class="grow"><b style="display:block">${E(p.community.name)}</b><div class="small">Подписчиков: ${p.community.subscribers}</div></div></div>`:(p.self?'Не привязано. Откройте своё сообщество и нажмите «Прикрепить к странице».':'Не привязано')}</div></div><div class="pg-r card"><div class="pname">${E(p.name)}${dcm(p.id)}${fzS?`<span class="fz" data-fz="${p.id}" title="Аккаунт заморожен">❄️</span>`:''}${isBday(p.birthday)?' 🎂':''}<span class="${p.online?'on':''}">${E(seen)}</span></div>${p.username?`<div class="small">@${E(p.username)}</div>`:''}${fzS?'<div class="pstatus">❄️ Аккаунт заморожен</div>':(p.status?`<div class="pstatus">${E(p.status)}</div>`:'')}<div class="cnt"><span${p.can_lists?` class="lnk" data-friends="${E(fref)}"`:''}><b>${p.friends}</b><i>Друзья</i></span><span${p.can_lists?` class="lnk" data-subs="${E(fref)}"`:''}><b>${p.subscriptions}</b><i>Читаемые</i></span></div><div class="info">${row('День рождения',bd)}${row('Город',p.city)}${row('Семейное положение',p.relationship)}${row('Языки',p.languages)}${row('О себе',p.about)}</div>${empty?`<div class="small">${p.self?'Расскажите о себе: нажмите «Редактировать».':'Информации пока нет.'}</div>`:''}<div id="pGifts" style="margin-top:12px"></div><div class="small" style="margin-top:14px">Аккаунт создан: ${E(created)}</div><div style="margin-top:8px"><button class="mini" data-pen="${p.id}" data-pn="${E(p.name)}">История наказаний</button>${p.self?'<button class="mini" data-emo="1">Эмодзи-статус</button>':`<button class="mini" data-rep="user" data-id="${p.id}">Пожаловаться</button>`}</div></div></div>`;
+  loadGifts(p.id);
   const fl=pg.querySelector('[data-friends]');if(fl)fl.onclick=()=>{location.hash='#/friends'+fl.dataset.friends};
   const sl=pg.querySelector('[data-subs]');if(sl)sl.onclick=()=>{location.hash='#/subs'+sl.dataset.subs};
   if(p.self)$('#pEdit').onclick=()=>{location.hash='#/edit'};
@@ -750,7 +810,7 @@ const tmx=s=>new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'long',hour
 const crow=c=>`<div class="urow lnk" data-cid="${c.id}">${cav(c.name,c.id,c.av)}<div class="grow"><b>${E(c.name)}</b>${c.username?` <span class="small">@${E(c.username)}</span>`:''}<div class="small">Подписчиков: ${c.subscribers}${c.description?' · '+E(c.description.slice(0,80)):''}</div></div></div>`;
 const ARROW='<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const postHtml=(x,own)=>`<div class="post" data-pid="${x.id}" data-own="${own?1:0}"><div class="ph2 lnk" data-cid="${x.community_id}">${cav(x.cname,x.community_id,x.cav)}<div><b>${E(x.cname)}</b><div class="small">${tmx(x.created_at)}</div></div></div>${x.removed?'<div class="ptx gone">🚫 Сообщение автоматически удалено из-за правил сайта</div>':`<div class="ptx">${linkify(x.text)}</div>`}<div class="pact"><button data-rx="1" class="${x.my===1?'on':''}">👍 <span>${x.likes}</span></button><button data-rx="-1" class="${x.my===-1?'on':''}">👎 <span>${x.dislikes}</span></button><button data-cm>💬 <span>${x.ccount}</span></button>${own?'':`<button data-rep="post" data-id="${x.id}" title="Пожаловаться">⚑</button>`}${own?`<button data-pdel="${x.id}" style="margin-left:auto">Удалить</button>`:''}</div><div class="cms" hidden></div></div>`;
-const cmHtml=(c,post)=>`<div class="cm"><span class="lnk" data-uid="${c.user_id}">${av(c.name,c.user_id,c.av)}</span><div class="cb"><span class="lnk" data-uid="${c.user_id}" style="font-weight:600;color:var(--lk)">${E(c.name)}</span> <small class="small">${tmx(c.created_at)}</small>${c.removed?'<div class="gone">🚫 Сообщение автоматически удалено из-за правил сайта</div>':`<div>${linkify(c.text)}</div>`}${c.user_id===S.me.id?'':`<a class="small" data-rep="comment" data-id="${c.id}" style="color:var(--mu);cursor:pointer;margin-right:8px">пожаловаться</a>`}${(c.user_id===S.me.id||post.dataset.own==='1')?`<a class="small" data-cdel="${c.id}" style="color:var(--mu);cursor:pointer">удалить</a>`:''}</div></div>`;
+const cmHtml=(c,post)=>`<div class="cm"><span class="lnk" data-uid="${c.user_id}">${av(c.name,c.user_id,c.av)}</span><div class="cb"><span class="lnk" data-uid="${c.user_id}" style="font-weight:600;color:var(--lk)">${E(c.name)}</span>${fzm(c.user_id)} <small class="small">${tmx(c.created_at)}</small>${c.removed?'<div class="gone">🚫 Сообщение автоматически удалено из-за правил сайта</div>':`<div>${linkify(c.text)}</div>`}${c.user_id===S.me.id?'':`<a class="small" data-rep="comment" data-id="${c.id}" style="color:var(--mu);cursor:pointer;margin-right:8px">пожаловаться</a>`}${(c.user_id===S.me.id||post.dataset.own==='1')?`<a class="small" data-cdel="${c.id}" style="color:var(--mu);cursor:pointer">удалить</a>`:''}</div></div>`;
 function bump(post,d){const b=post.querySelector('[data-cm] span');b.textContent=Math.max(0,+b.textContent+d)}
 function drawComments(post,l){
   post.querySelector('.cms').innerHTML=l.map(c=>cmHtml(c,post)).join('')+`<div class="cmf"><textarea class="inp" rows="1" maxlength="1000" placeholder="Написать комментарий..." aria-label="Комментарий"></textarea><button class="send" data-csend aria-label="Отправить комментарий">${ARROW}</button></div>`;
@@ -881,6 +941,7 @@ async function showSettings(my){
    <h4 class="sh">Чёрный список</h4>
    <div class="small" style="margin-bottom:6px">Заблокированные не смогут писать вам и отправлять заявки в друзья. Заблокировать можно на странице человека.</div>
    <div id="sBl">${bl.map(x=>person(x,`<div class="acts"><button class="btn ghost" data-ub="${x.id}">Разблокировать</button></div>`)).join('')||'<div class="small">Список пуст</div>'}</div>
+   <h4 class="sh">Эмодзи-статус</h4><button class="btn ghost" id="sEmo">Выбрать смайлик рядом с именем</button>
    <h4 class="sh">Уведомления</h4>
    <button class="btn ghost" id="sPush"${ps==='denied'||ps==='unsupported'?' disabled':''}>${pushTxt}</button>${ps==='denied'?'<div class="small" style="color:#c0392b;margin-top:6px">Уведомления заблокированы в браузере. Как разрешить, написано ниже в разделе «Установка приложения».</div>':''}
    ${ios?'<div class="small" style="margin-top:6px">На iPhone push работает только после установки сайта на экран «Домой» (iOS 16.4 и новее): «Поделиться» → «На экран Домой».</div>':''}
@@ -899,7 +960,7 @@ async function showSettings(my){
   pg.querySelectorAll('[data-ub]').forEach(b=>b.onclick=async()=>{try{await api('/blocks/remove',{id:+b.dataset.ub});route()}catch(x){alert(x.message)}});
   $('#sPush').onclick=async()=>{$('#sPush').disabled=true;try{if(ps==='on')await pushDisable();else await pushEnable()}catch(x){$('#sPush').disabled=false;infoBox('Не удалось включить уведомления','<p>'+E(x.message)+'</p><div class="guide">'+guideHtml()+'</div>');return}route()};
   $('#sSound').onchange=e=>store.set('ari_sound',e.target.checked?'1':'0');
-  $('#sInst').onclick=doInstall;
+  $('#sInst').onclick=doInstall;$('#sEmo').onclick=emojiPicker;
   $('#pwS').onclick=async()=>{const e=$('#pwE');e.style.color='#c0392b';e.textContent='';
     try{const d=await api('/me/password',{old:$('#pwo').value,password:$('#pwn').value});setToken(d.token);e.style.color='#2e7d32';e.textContent='Пароль изменён. На других устройствах выполнен выход.';$('#pwo').value=$('#pwn').value=''}catch(x){e.textContent=x.message}};
   $('#outAll').onclick=async()=>{if(!confirm('Выйти на всех остальных устройствах?'))return;const e=$('#pwE');
@@ -959,7 +1020,9 @@ async function admUser(id){
   const line=(k,t)=>{const l=fp(k);return l.length?`<div class="small">${t}: ${l.slice(0,4).map(x=>`<code>${E(k==='ip'||k==='ua'?x.value:x.value.slice(0,10)+'…')}</code>${x.shared?` <span style="color:#c0392b">(совпадает ещё у ${x.shared})</span>`:''}`).join(', ')}</div>`:''};
   const pen=p=>`<div class="arow"><b>${p.kind==='ban'?'Блокировка навсегда':p.pending?'Заморозка до решения':'Заморозка'}</b>${p.evasion?' · обход':''}<div class="small">${dt(p.created_at)} · ${fzBy(p)}${p.ends_at?' · до '+dt(p.ends_at):''}${p.lifted_at?' · снята '+dt(p.lifted_at):''}<br>${E(p.reason||'')}${p.evidence?'<br><i>'+E(p.evidence)+'</i>':''}</div></div>`;
   const dis=k=>last(k)?'':' disabled';
+  const bs=(S.meta?S.meta.assignable:[]).map(b=>`<label><input type="checkbox" class="bchk" value="${b}"${(d.badges||[]).includes(b)?' checked':''}> ${bdg(b)} ${E(S.meta.badges[b].name)}</label>`).join('');
   f.innerHTML=`<div class="arow" style="margin-top:8px"><b>${E(u.name)}</b> <span class="small">id ${u.id}${u.username?' · @'+E(u.username):''} · ${E(u.email)}</span>${d.active?`<div style="margin:6px 0;color:#c0392b">${freezeHtml(d.active)}</div>`:''}${line('ip','IP')}${line('device','Браузер')}${line('hw','Устройство')}${line('ua','Последний браузер (UA)')}</div>
+  <h4 class="sh">Значки рядом с именем</h4>${bs}<button class="btn ghost" id="bSave" type="button" style="margin-top:6px">Сохранить значки</button><div id="bMsg" class="small"></div>
   <h4 class="sh">Наказание</h4>
   <label><input type="radio" name="atype" value="freeze" checked> Заморозка на время</label>
   <div class="row2"><input class="inp" id="aval" type="number" min="1" value="1" style="width:100px"><select class="inp" id="aunit" style="width:140px"><option value="minutes">минут</option><option value="hours" selected>часов</option><option value="days">дней</option></select></div>
@@ -973,6 +1036,7 @@ async function admUser(id){
   <div class="row2" style="margin-top:10px"><button class="btn" id="aGo">Наказать</button>${d.active?'<button class="btn ghost" id="aLift">Снять заморозку</button>':''}</div>
   <div id="aMsg" class="small" style="margin-top:6px;color:#c0392b"></div>
   <h4 class="sh">История наказаний</h4>${d.penalties.map(pen).join('')||'<div class="small">Наказаний не было</div>'}${d.penalties.length?'<button class="btn ghost" id="aClr" style="margin-top:8px;color:#c0392b">Очистить историю</button>':''}`;
+  $('#bSave').onclick=async()=>{const m=$('#bMsg');try{await api('/admin/badges',{id,badges:[...document.querySelectorAll('.bchk:checked')].map(x=>x.value)});m.style.color='#2e7d32';m.textContent='Сохранено';loadDecor()}catch(x){m.style.color='#c0392b';m.textContent=x.message}};
   ['nip','ndev','nhw'].forEach(i=>{const e=$('#'+i);e.onchange=()=>{if(e.checked)document.querySelector('[name=atype][value=ban]').checked=true}});
   $('#aGo').onclick=async()=>{
     const type=document.querySelector('[name=atype]:checked').value,net={ip:$('#nip').checked,device:$('#ndev').checked,hw:$('#nhw').checked},any=net.ip||net.device||net.hw;
@@ -1071,6 +1135,7 @@ function start(){
   addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
   addEventListener('hashchange',route);route();
   S.chatsP=loadChats().catch(()=>{});connectWS();frBadge();loadOnline();loadFrozen();
+  api('/meta').then(m=>{S.meta=m;return loadDecor()}).catch(()=>{});
   if(S.me.id===1){$('#mAdmin').hidden=false;$('#dAdmin').hidden=false;admBadge();setInterval(admBadge,60000)}
   api('/profile/'+S.me.id).then(p=>{S.me.username=p.username;S.me.name=p.name;S.me.av=p.avatar_v;store.set('ari_me',JSON.stringify(S.me));setMe()}).catch(()=>{});
 }
