@@ -77,12 +77,17 @@ CREATE TABLE IF NOT EXISTS msg_reactions(message_id BIGINT REFERENCES messages(i
 ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 ALTER TABLE members ADD COLUMN IF NOT EXISTS muted BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE members ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS coins INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_day DATE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_streak INT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS coin_tx(id BIGSERIAL PRIMARY KEY, user_id INT REFERENCES users(id) ON DELETE CASCADE, delta INT NOT NULL, reason TEXT NOT NULL, ref_user INT, created_at TIMESTAMPTZ DEFAULT now());
+CREATE INDEX IF NOT EXISTS coin_tx_user ON coin_tx(user_id, id DESC);
 `;
 
 // ---------- вспомогательное ----------
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const sign = u => jwt.sign({ uid: u.id, v: u.token_v || 0 }, SECRET, { expiresIn: '30d' });
-const ADMIN_ID = 1;
+const ADMIN_ID = parseInt(process.env.ADMIN_USER_ID) || 1; // можно задать другой аккаунт переменной ADMIN_USER_ID
 const ACTIVE = "p.lifted_at IS NULL AND (p.pending OR p.kind='ban' OR p.ends_at > now())";
 const vcache = new Map(); // uid -> { v, t, fz }: версия токенов и действующее наказание
 async function activePenalty(uid) {
@@ -1065,7 +1070,7 @@ app.get('/api/admin/find', adm, ah(async (req, res) => {
 }));
 app.get('/api/admin/user/:id', adm, ah(async (req, res) => {
   const id = parseInt(req.params.id);
-  const user = Number.isInteger(id) ? (await pool.query('SELECT id,name,username,email,created_at,last_seen FROM users WHERE id=$1', [id])).rows[0] : null;
+  const user = Number.isInteger(id) ? (await pool.query('SELECT id,name,username,email,created_at,last_seen,coins FROM users WHERE id=$1', [id])).rows[0] : null;
   if (!user) return bad(res, 'Пользователь не найден', 404);
   const fp = (await pool.query('SELECT f.kind,f.value,f.last_seen,(SELECT count(DISTINCT o.user_id) FROM user_fp o WHERE o.kind=f.kind AND o.value=f.value AND o.user_id<>f.user_id)::int AS shared FROM user_fp f WHERE f.user_id=$1 ORDER BY f.last_seen DESC LIMIT 60', [id])).rows;
   const penalties = (await pool.query('SELECT * FROM penalties WHERE user_id=$1 ORDER BY id DESC LIMIT 100', [id])).rows;
@@ -1189,11 +1194,18 @@ const GIFT_LIST = [
   { id: 'clover', icon: '🍀', name: 'Клевер' }, { id: 'fire', icon: '🔥', name: 'Огонь' }, { id: 'unicorn', icon: '🦄', name: 'Единорог' }, { id: 'heart', icon: '💖', name: 'Сердечко' },
   { id: 'star', icon: '🌟', name: 'Звезда' }, { id: 'pizza', icon: '🍕', name: 'Пицца' }, { id: 'crown', icon: '👑', name: 'Корона' }, { id: 'rocket', icon: '🚀', name: 'Ракета' },
 ];
+// Монеты появляются только из ежедневного бонуса и тратятся на подарки (получатель монет не получает, поэтому «накрутить» их вторыми аккаунтами нельзя)
+const GIFT_PRICE = { rose: 10, cake: 20, bear: 30, gift: 15, diamond: 50, trophy: 40, balloon: 8, coffee: 12, clover: 10, fire: 15, unicorn: 35, heart: 20, star: 25, pizza: 15, crown: 60, rocket: 45 };
+GIFT_LIST.forEach(g => { g.price = GIFT_PRICE[g.id]; });
+const ANON_FEE = 5;                       // анонимная отправка дороже
+const BONUS_BASE = 10, BONUS_STEP = 2, BONUS_MAXSTEP = 7; // бонус растёт с серией дней: 10, 12, ... до 24
+const BONUS_TZ = process.env.BONUS_TZ || 'Europe/Moscow'; // «день» для бонуса считается по этому часовому поясу
+const bonusFor = n => BONUS_BASE + Math.min(Math.max(n - 1, 0), BONUS_MAXSTEP) * BONUS_STEP;
 const REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🔥'];
 
-app.get('/api/meta', auth, (req, res) => res.json({ badges: BADGE_INFO, assignable: BADGES, emoji: STATUS_EMOJI, gifts: GIFT_LIST, reactions: REACTIONS }));
+app.get('/api/meta', auth, (req, res) => res.json({ badges: BADGE_INFO, assignable: BADGES, emoji: STATUS_EMOJI, gifts: GIFT_LIST, reactions: REACTIONS, anon_fee: ANON_FEE, admin: req.uid === ADMIN_ID }));
 app.get('/api/decor', auth, ah(async (req, res) => {
-  const rows = (await pool.query('SELECT u.id,u.emoji,(SELECT array_agg(b.badge ORDER BY b.created_at) FROM user_badges b WHERE b.user_id=u.id) AS badges FROM users u WHERE u.emoji IS NOT NULL OR u.id=1 OR EXISTS(SELECT 1 FROM user_badges b WHERE b.user_id=u.id)')).rows;
+  const rows = (await pool.query('SELECT u.id,u.emoji,(SELECT array_agg(b.badge ORDER BY b.created_at) FROM user_badges b WHERE b.user_id=u.id) AS badges FROM users u WHERE u.emoji IS NOT NULL OR u.id=${ADMIN_ID} OR EXISTS(SELECT 1 FROM user_badges b WHERE b.user_id=u.id)')).rows;
   res.json(rows.map(r => ({ id: r.id, emoji: r.emoji, badges: (r.id === ADMIN_ID ? ['founder'] : []).concat(r.badges || []) })));
 }));
 app.post('/api/me/emoji', auth, ah(async (req, res) => {
@@ -1228,13 +1240,24 @@ app.post('/api/gifts/send', auth, limit(10, 3600000), ah(async (req, res) => {
   if (!(await pool.query('SELECT 1 FROM users WHERE id=$1', [to])).rowCount) return bad(res, 'Пользователь не найден', 404);
   if ((await pool.query('SELECT 1 FROM blocks WHERE (user_id=$1 AND blocked_id=$2) OR (user_id=$2 AND blocked_id=$1)', [req.uid, to])).rowCount) return bad(res, 'Нельзя отправить подарок этому пользователю', 403);
   if (message && moderate(message)) return bad(res, 'Сообщение нарушает правила сайта');
-  await pool.query('INSERT INTO gifts(from_id,to_id,gift,message,anon) VALUES($1,$2,$3,$4,$5)', [req.uid, to, gift, message, anon]);
+  const gf = GIFT_LIST.find(g => g.id === gift), cost = gf.price + (anon ? ANON_FEE : 0);
+  const cl = await pool.connect();
+  let left;
+  try {
+    await cl.query('BEGIN');
+    const u = await cl.query('UPDATE users SET coins=coins-$1 WHERE id=$2 AND coins>=$1 RETURNING coins', [cost, req.uid]);
+    if (!u.rowCount) { await cl.query('ROLLBACK'); return bad(res, 'Недостаточно монет. Ежедневный бонус можно забрать в кошельке.', 402); }
+    left = u.rows[0].coins;
+    await cl.query('INSERT INTO gifts(from_id,to_id,gift,message,anon) VALUES($1,$2,$3,$4,$5)', [req.uid, to, gift, message, anon]);
+    await cl.query('INSERT INTO coin_tx(user_id,delta,reason,ref_user) VALUES($1,$2,$3,$4)', [req.uid, -cost, 'Подарок «' + gf.name + '»' + (anon ? ' (анонимно)' : ''), to]);
+    await cl.query('COMMIT');
+  } catch (e) { await cl.query('ROLLBACK').catch(() => {}); throw e; } finally { cl.release(); }
   push([to], { type: 'gift', anon, from: anon ? null : req.uid });
   if (pushOn && !online.has(to)) {
     const n = (await pool.query('SELECT name FROM users WHERE id=$1', [req.uid])).rows[0];
     sendPush([to], { title: 'Новый подарок', body: anon || !n ? 'Вам подарили подарок' : n.name + ' подарил(а) вам подарок', tag: 'gift', url: '/#/u/' + to }).catch(() => {});
   }
-  res.json({ ok: true });
+  res.json({ ok: true, coins: left });
 }));
 
 // реакции на сообщения (одна реакция от человека на сообщение)
@@ -1281,7 +1304,7 @@ app.post('/api/me/delete', auth, limit(5, 3600000), ah(async (req, res) => {
   await pool.query('DELETE FROM msg_reactions WHERE user_id=$1', [id]);
   await pool.query('UPDATE files SET data=NULL WHERE user_id=$1', [id]);
   const dummy = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 4);
-  await pool.query("UPDATE users SET name='Удалённый аккаунт', username=NULL, email='deleted-'||id||'@deleted.invalid', pass_hash=$2, status='', city='', about='', languages='', relationship=NULL, birthday=NULL, avatar=NULL, avatar_v=NULL, emoji=NULL, community_id=NULL, token_v=token_v+1, deleted_at=now() WHERE id=$1", [id, dummy]);
+  await pool.query("UPDATE users SET name='Удалённый аккаунт', username=NULL, email='deleted-'||id||'@deleted.invalid', pass_hash=$2, status='', city='', about='', languages='', relationship=NULL, birthday=NULL, avatar=NULL, avatar_v=NULL, emoji=NULL, community_id=NULL, token_v=token_v+1, deleted_at=now(), coins=0 WHERE id=$1", [id, dummy]);
   vcache.delete(id); closeSockets(id);
   broadcast({ type: 'decor' }); broadcast({ type: 'freeze', id, on: false });
   res.json({ ok: true });
@@ -1299,11 +1322,43 @@ app.get('/api/admin/stats', adm, ah(async (req, res) => {
     (SELECT count(*) FROM posts)::int AS posts,
     (SELECT count(*) FROM comments)::int AS comments,
     (SELECT count(*) FROM gifts)::int AS gifts,
+    (SELECT COALESCE(sum(coins),0) FROM users)::bigint AS coins,
     (SELECT count(*) FROM penalties p WHERE ${ACTIVE})::int AS frozen,
     (SELECT COALESCE(sum(size),0) FROM files WHERE data IS NOT NULL)::bigint AS files_bytes,
     pg_database_size(current_database())::bigint AS db_bytes`)).rows[0];
   r.online = online.size;
   res.json(r);
+}));
+
+// ---------- кошелёк: ежедневный бонус и история ----------
+async function walletInfo(uid) {
+  const r = (await pool.query(`SELECT coins, bonus_streak AS streak,
+      COALESCE(bonus_day = (now() AT TIME ZONE $2)::date, false) AS claimed,
+      COALESCE(bonus_day = (now() AT TIME ZONE $2)::date - 1, false) AS cont,
+      (((now() AT TIME ZONE $2)::date + 1)::timestamp AT TIME ZONE $2) AS next_at
+    FROM users WHERE id=$1`, [uid, BONUS_TZ])).rows[0];
+  const streak = r.claimed || r.cont ? r.streak : 0;
+  const history = (await pool.query('SELECT t.id,t.delta,t.reason,t.created_at,u.name AS ref_name FROM coin_tx t LEFT JOIN users u ON u.id=t.ref_user WHERE t.user_id=$1 ORDER BY t.id DESC LIMIT 20', [uid])).rows;
+  return { coins: r.coins, streak, can_claim: !r.claimed, next_amount: bonusFor(streak + 1), next_at: r.next_at, history };
+}
+app.get('/api/wallet', auth, ah(async (req, res) => res.json(await walletInfo(req.uid))));
+app.post('/api/wallet/claim', auth, limit(20, 600000), ah(async (req, res) => {
+  const w = await walletInfo(req.uid);
+  if (!w.can_claim) return bad(res, 'Сегодняшний бонус уже получен', 409);
+  const r = await pool.query(`UPDATE users SET coins=coins+$3, bonus_streak=$4, bonus_day=(now() AT TIME ZONE $2)::date
+    WHERE id=$1 AND (bonus_day IS NULL OR bonus_day < (now() AT TIME ZONE $2)::date) RETURNING coins`, [req.uid, BONUS_TZ, w.next_amount, w.streak + 1]);
+  if (!r.rowCount) return bad(res, 'Сегодняшний бонус уже получен', 409);
+  await pool.query('INSERT INTO coin_tx(user_id,delta,reason) VALUES($1,$2,$3)', [req.uid, w.next_amount, 'Ежедневный бонус (день ' + (w.streak + 1) + ' подряд)']);
+  res.json(await walletInfo(req.uid));
+}));
+app.post('/api/admin/coins', adm, ah(async (req, res) => {
+  const id = parseInt(req.body.id), amount = parseInt(req.body.amount);
+  if (!Number.isInteger(id) || !Number.isInteger(amount) || amount === 0 || Math.abs(amount) > 100000) return bad(res, 'Укажите количество монет (не 0 и не больше 100000)');
+  const r = await pool.query('UPDATE users SET coins=GREATEST(0,coins+$1) WHERE id=$2 RETURNING coins', [amount, id]);
+  if (!r.rowCount) return bad(res, 'Пользователь не найден', 404);
+  await pool.query('INSERT INTO coin_tx(user_id,delta,reason) VALUES($1,$2,$3)', [id, amount, String(req.body.reason || '').trim().slice(0, 100) || (amount > 0 ? 'Начисление администратором' : 'Списание администратором')]);
+  push([id], { type: 'wallet' });
+  res.json({ ok: true, coins: r.rows[0].coins });
 }));
 
 app.use(express.static(path.join(__dirname, 'public')));
