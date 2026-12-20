@@ -74,6 +74,9 @@ CREATE TABLE IF NOT EXISTS user_badges(user_id INT REFERENCES users(id) ON DELET
 CREATE TABLE IF NOT EXISTS gifts(id SERIAL PRIMARY KEY, from_id INT REFERENCES users(id) ON DELETE CASCADE, to_id INT REFERENCES users(id) ON DELETE CASCADE, gift TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', anon BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ DEFAULT now());
 CREATE INDEX IF NOT EXISTS gifts_to ON gifts(to_id, id DESC);
 CREATE TABLE IF NOT EXISTS msg_reactions(message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE, user_id INT REFERENCES users(id) ON DELETE CASCADE, emoji TEXT NOT NULL, PRIMARY KEY(message_id, user_id));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS muted BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT false;
 `;
 
 // ---------- вспомогательное ----------
@@ -235,9 +238,11 @@ app.get('/api/chats', auth, ah(async (req, res) => {
     SELECT c.id, c.title, c.is_group, c.avatar_v AS gav,
       (SELECT json_agg(json_build_object('id',u.id,'name',u.name,'av',u.avatar_v) ORDER BY u.id) FROM members m2 JOIN users u ON u.id=m2.user_id WHERE m2.chat_id=c.id) AS members,
       (SELECT json_build_object('id',m.id,'text',COALESCE(NULLIF(m.text,''),CASE f.kind WHEN 'image' THEN '📷 Фото' WHEN 'voice' THEN '🎤 Голосовое сообщение' WHEN 'file' THEN '📎 '||f.name ELSE '' END),'user_id',m.user_id,'created_at',m.created_at) FROM messages m LEFT JOIN files f ON f.id=m.file_id WHERE m.chat_id=c.id ORDER BY m.id DESC LIMIT 1) AS last,
-      (SELECT count(*) FROM messages m WHERE m.chat_id=c.id AND m.id>me.last_read AND m.user_id<>$1)::int AS unread
+      (SELECT count(*) FROM messages m WHERE m.chat_id=c.id AND m.id>me.last_read AND m.user_id<>$1)::int AS unread,
+      me.muted, me.pinned,
+      (SELECT m3.last_read FROM members m3 WHERE m3.chat_id=c.id AND m3.user_id<>$1 LIMIT 1)::text AS other_read
     FROM chats c JOIN members me ON me.chat_id=c.id AND me.user_id=$1
-    ORDER BY COALESCE((SELECT max(id) FROM messages WHERE chat_id=c.id),0) DESC, c.id DESC`, [req.uid]);
+    ORDER BY me.pinned DESC, COALESCE((SELECT max(id) FROM messages WHERE chat_id=c.id),0) DESC, c.id DESC`, [req.uid]);
   res.json(r.rows);
 }));
 
@@ -295,7 +300,8 @@ app.post('/api/chats/:id/messages', auth, limit(60, 60000), ah(async (req, res) 
 
 app.post('/api/chats/:id/read', auth, ah(async (req, res) => {
   const cid = parseInt(req.params.id);
-  await pool.query('UPDATE members SET last_read=(SELECT COALESCE(max(id),0) FROM messages WHERE chat_id=$1) WHERE chat_id=$1 AND user_id=$2', [cid, req.uid]);
+  const r = await pool.query('UPDATE members SET last_read=(SELECT COALESCE(max(id),0) FROM messages WHERE chat_id=$1) WHERE chat_id=$1 AND user_id=$2 RETURNING last_read', [cid, req.uid]);
+  if (r.rowCount) push(await memberIds(cid), { type: 'read', chat_id: cid, user_id: req.uid, last: String(r.rows[0].last_read) }); // собеседник увидит «прочитано»
   res.json({ ok: true });
 }));
 
@@ -748,7 +754,8 @@ async function sendPush(uids, payload) {
 // push получают только те, кто сейчас не на сайте (у онлайн-пользователей работает обычное уведомление)
 async function pushMessage(cid, m) {
   if (!pushOn) return;
-  const ids = (await memberIds(cid)).filter(x => x !== m.user_id && !online.has(x));
+  const muted = new Set((await pool.query('SELECT user_id FROM members WHERE chat_id=$1 AND muted', [cid])).rows.map(r => r.user_id));
+  const ids = (await memberIds(cid)).filter(x => x !== m.user_id && !online.has(x) && !muted.has(x));
   if (!ids.length) return;
   const c = (await pool.query('SELECT is_group,title FROM chats WHERE id=$1', [cid])).rows[0];
   const what = m.text || (m.file ? ({ image: '📷 Фото', voice: '🎤 Голосовое сообщение' })[m.file.kind] || '📎 ' + m.file.name : '');
@@ -1247,6 +1254,56 @@ app.post('/api/messages/:id/react', auth, limit(120, 600000), ah(async (req, res
   const r = await reactionsOf(id);
   push(await memberIds(m.chat_id), { type: 'react', chat_id: m.chat_id, id: String(id), reactions: r });
   res.json({ reactions: r });
+}));
+
+// ---------- закрепить диалог / отключить звук ----------
+app.post('/api/chats/:id/prefs', auth, ah(async (req, res) => {
+  const cid = parseInt(req.params.id);
+  if (!Number.isInteger(cid) || !(await isMember(cid, req.uid))) return bad(res, 'Нет доступа', 403);
+  if (typeof req.body.muted === 'boolean') await pool.query('UPDATE members SET muted=$1 WHERE chat_id=$2 AND user_id=$3', [req.body.muted, cid, req.uid]);
+  if (typeof req.body.pinned === 'boolean') await pool.query('UPDATE members SET pinned=$1 WHERE chat_id=$2 AND user_id=$3', [req.body.pinned, cid, req.uid]);
+  res.json({ ok: true });
+}));
+
+// ---------- удаление своего аккаунта (данные стираются, переписка остаётся без имени) ----------
+app.post('/api/me/delete', auth, limit(5, 3600000), ah(async (req, res) => {
+  const id = req.uid;
+  if (id === ADMIN_ID) return bad(res, 'Аккаунт администратора удалить нельзя');
+  const u = (await pool.query('SELECT pass_hash FROM users WHERE id=$1', [id])).rows[0];
+  if (!u || !(await bcrypt.compare(String(req.body.password || ''), u.pass_hash))) return bad(res, 'Неверный пароль', 403);
+  await pool.query('DELETE FROM communities WHERE owner_id=$1', [id]);
+  await pool.query('DELETE FROM friends WHERE user_id=$1 OR friend_id=$1', [id]);
+  await pool.query('DELETE FROM friend_requests WHERE from_id=$1 OR to_id=$1', [id]);
+  await pool.query('DELETE FROM subscriptions WHERE user_id=$1', [id]);
+  await pool.query('DELETE FROM blocks WHERE user_id=$1 OR blocked_id=$1', [id]);
+  await pool.query('DELETE FROM push_subs WHERE user_id=$1', [id]);
+  await pool.query('DELETE FROM user_badges WHERE user_id=$1', [id]);
+  await pool.query('DELETE FROM msg_reactions WHERE user_id=$1', [id]);
+  await pool.query('UPDATE files SET data=NULL WHERE user_id=$1', [id]);
+  const dummy = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 4);
+  await pool.query("UPDATE users SET name='Удалённый аккаунт', username=NULL, email='deleted-'||id||'@deleted.invalid', pass_hash=$2, status='', city='', about='', languages='', relationship=NULL, birthday=NULL, avatar=NULL, avatar_v=NULL, emoji=NULL, community_id=NULL, token_v=token_v+1, deleted_at=now() WHERE id=$1", [id, dummy]);
+  vcache.delete(id); closeSockets(id);
+  broadcast({ type: 'decor' }); broadcast({ type: 'freeze', id, on: false });
+  res.json({ ok: true });
+}));
+
+// ---------- статистика для администратора ----------
+app.get('/api/admin/stats', adm, ah(async (req, res) => {
+  const r = (await pool.query(`SELECT
+    (SELECT count(*) FROM users WHERE deleted_at IS NULL)::int AS users,
+    (SELECT count(*) FROM users WHERE created_at > now() - interval '1 day')::int AS users_day,
+    (SELECT count(*) FROM messages)::int AS messages,
+    (SELECT count(*) FROM messages WHERE created_at > now() - interval '1 day')::int AS messages_day,
+    (SELECT count(*) FROM chats WHERE is_group)::int AS groups,
+    (SELECT count(*) FROM communities)::int AS communities,
+    (SELECT count(*) FROM posts)::int AS posts,
+    (SELECT count(*) FROM comments)::int AS comments,
+    (SELECT count(*) FROM gifts)::int AS gifts,
+    (SELECT count(*) FROM penalties p WHERE ${ACTIVE})::int AS frozen,
+    (SELECT COALESCE(sum(size),0) FROM files WHERE data IS NOT NULL)::bigint AS files_bytes,
+    pg_database_size(current_database())::bigint AS db_bytes`)).rows[0];
+  r.online = online.size;
+  res.json(r);
 }));
 
 app.use(express.static(path.join(__dirname, 'public')));
