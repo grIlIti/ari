@@ -1,7 +1,11 @@
+const fs = require('fs');
 const express = require('express'), http = require('http'), path = require('path'), crypto = require('crypto');
 const { Pool } = require('pg'), bcrypt = require('bcryptjs'), jwt = require('jsonwebtoken'), { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
+// «версия» сайта: меняется только после настоящего обновления файлов, а не при каждом пробуждении сервера
+const mt = f => { try { return fs.statSync(path.join(__dirname, f)).mtimeMs; } catch (e) { return 0; } };
+const BUILD = (process.env.RENDER_GIT_COMMIT || '') + ':' + mt('public/index.html') + ':' + mt('server.js');
 const APP_NAME = process.env.APP_NAME || 'Ари Мессенджер';
 const SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-me';
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('Не задан JWT_SECRET');
@@ -168,6 +172,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '20kb' }));
 app.get('/health', (_, res) => res.send('ok'));
+app.get('/api/version', (_, res) => res.set('Cache-Control', 'no-store').json({ v: BUILD }));
 app.get('/api/config', (_, res) => res.json({ invite: !!process.env.INVITE_CODE, code: !!process.env.BREVO_API_KEY }));
 
 // Регистрация: шаг 1 — отправляем код на почту
