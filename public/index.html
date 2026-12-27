@@ -223,6 +223,7 @@ em:empty{display:none!important}
 html[data-theme=dark]{color-scheme:dark;--bg:#16181b;--card:#212428;--line:#31353a;--tx:#e4e6e9;--mu:#8f99a5;--lk:#8db3e2;--hov:#2a2e33;--blue:#4a76a8;--blue-d:#3f6797;--soft:#2c3035;--soft2:#272b30;--soft3:#30353b;--soft4:#393f46;--sel:#2c3e54;--sel2:#46618a;--bd1:#2a2d31;--bd2:#2a2d31;--bd3:#3b4148;--flash:#4a4320}
 html[data-theme=dark] .gone,html[data-theme=dark] .small{color:var(--mu)}
 .bigav.onl::after{background:#4bb34b!important}
+#upd{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--blue);color:#fff;padding:10px 16px;border-radius:20px;z-index:45;box-shadow:0 2px 10px rgba(0,0,0,.25);white-space:nowrap}#upd a{color:#fff;text-decoration:underline;cursor:pointer;margin-left:8px;font-weight:600}
 #coinBtn{font-weight:600;color:#fff!important;white-space:nowrap}.cdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff5a5a;margin-left:4px;vertical-align:2px}
 .gsel.no{opacity:.45}
 .m.unr{background:rgba(81,129,184,.09);border-radius:4px}
@@ -342,12 +343,12 @@ const nameOf=(c,uid)=>(c.members.find(m=>m.id===uid)||{name:'?'}).name.split(' '
 
 function renderList(){
   const f=$('#q').value.trim().toLowerCase();
-  const h=S.chats.filter(c=>!f||title(c).toLowerCase().includes(f)).map(c=>{
+  const parts=S.chats.filter(c=>!f||title(c).toLowerCase().includes(f)).map(c=>{
     const l=c.last,a=avOf(c),ty=typingText(c);
     const pre=l?(l.user_id===S.me.id?'Вы: ':(c.is_group?E(nameOf(c,l.user_id))+': ':'')):'';
     return `<div class="row${S.cur===c.id?' on':''}" data-id="${c.id}">${c.is_group?gav(c):av(a.name,a.id,a.av)}<div class="rt"><div class="t1"><b>${E(title(c))}${c.is_group?'':fzm(other(c).id)}</b><i>${c.pinned?'📌 ':''}${c.muted?'🔕 ':''}${l?tm(l.created_at):''}</i></div><div class="t2"><span${ty?' class="tp"':''}>${ty?E(ty):(l?pre+E(l.text):'Нет сообщений')}</span>${c.unread?`<em>${c.unread}</em>`:''}</div></div></div>`;
-  }).join('');
-  $('#rows').innerHTML=h||'<div class="empty">Диалогов пока нет. Нажмите «+», чтобы написать другу или создать беседу.</div>';
+  });
+  patchList($('#rows'),parts.length?parts:['<div class="empty">Диалогов пока нет. Нажмите «+», чтобы написать другу или создать беседу.</div>']);
   const t=S.chats.reduce((a,c)=>a+c.unread,0);
   $('#tot').textContent=t||'';document.querySelectorAll('.totb').forEach(e=>e.textContent=t||'');document.title=(t?'('+t+') ':'')+APP_NAME;
 }
@@ -389,12 +390,15 @@ function drawMsgs(force){
   const el=$('#ms'),c=S.chats.find(x=>x.id===S.cur);if(!el||!c)return;
   const near=force||el.scrollHeight-el.scrollTop-el.clientHeight<80;
   const arr=S.msgs[c.id]||[];let prev=null;
-  el.innerHTML=(S.more[c.id]?'<div class="earlier"><button class="btn ghost" data-earlier>Показать ранние сообщения</button></div>':'')+(arr.length?arr.map(m=>{
+  const parts=[];if(S.more[c.id])parts.push('<div class="earlier"><button class="btn ghost" data-earlier>Показать ранние сообщения</button></div>');
+  if(arr.length){arr.map(m=>{
     if(m.service){prev=null;return `<div class="day"><span>${E(m.name)} ${E(m.text)}</span></div>`}
     const nd=!prev||new Date(prev.created_at).toDateString()!==new Date(m.created_at).toDateString();const head=nd||prev.user_id!==m.user_id||new Date(m.created_at)-new Date(prev.created_at)>300000;prev=m;
     const own=m.user_id===S.me.id&&!m.tmp&&!m.failed,real=!m.tmp&&!m.failed;
     return `${nd?`<div class="day"><span>${dayLabel(m.created_at)}</span></div>`:''}<div class="m${head?' h':''}${m.tmp?' pending':''}${m.failed?' failed':''}${own?' own':''}${real?' real':''}${(!c.is_group&&own&&Number(m.id)>Number(c.other_read||0))?' unr':''}" data-mid="${m.id}">${head?`<span class="lnk" data-uid="${m.user_id}">${av(m.name,m.user_id,m.av)}</span>`:'<div class="sp"></div>'}<div class="bd">${head?`<div class="nm"><span class="lnk" data-uid="${m.user_id}">${E(m.name)}</span>${fzm(m.user_id)}<small>${tm(m.created_at)}</small></div>`:''}${quoteHtml(m)}${attHtml(m)}${m.text?`<div class="tx">${linkify(m.text)}${m.edited_at?'<span class="edt">изменено</span>':''}</div>`:''}${m.failed?'<div class="fl" data-retry>Не отправлено. Нажмите, чтобы повторить</div>':''}${rxHtml(m)}${real?`<div class="mine-acts"><span class="rxpick">${(S.meta?S.meta.reactions:[]).map(e=>`<a data-mrx="${e}">${e}</a>`).join('')}</span><a data-reply>Ответить</a>${own?'<a data-edit>Изменить</a><a data-del>Удалить</a>':''}</div>`:''}</div></div>`;
-  }).join(''):'<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>')+rcpt(c,arr);
+  }).forEach(x=>parts.push('<div class="mw">'+x+'</div>'))}else parts.push('<div class="empty">Здесь пока пусто. Напишите первое сообщение.</div>');
+  const rc=rcpt(c,arr);if(rc)parts.push(rc);
+  patchList(el,parts);
   if(near)el.scrollTop=el.scrollHeight;
   hydrate(el,near);
 }
@@ -480,6 +484,7 @@ function blobUrl(id){
   if(!BLOBS.has(id))BLOBS.set(id,fetch('/api/files/'+id,{headers:{authorization:'Bearer '+S.token}}).then(r=>{if(!r.ok)throw new Error('Файл недоступен');return r.blob()}).then(b=>URL.createObjectURL(b)).catch(e=>{BLOBS.delete(id);throw e}));
   return BLOBS.get(id)}
 function hydrate(el,stick){el.querySelectorAll('[data-fid]').forEach(n=>{
+  if(n.dataset.done)return;n.dataset.done='1';
   blobUrl(n.dataset.fid).then(u=>{if(n.tagName==='IMG')n.onload=()=>{if(stick)el.scrollTop=el.scrollHeight};n.src=u}).catch(()=>{n.alt='Не удалось загрузить'})})}
 async function download(id,name){const u=await blobUrl(id),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove()}
 $('#chat').addEventListener('click',e=>{
@@ -552,7 +557,7 @@ async function showFreezeInfo(id){try{const i=await api('/freeze/'+id);infoBox('
 document.addEventListener('click',e=>{const f=e.target.closest('[data-fz]');if(!f)return;e.stopPropagation();e.preventDefault();showFreezeInfo(+f.dataset.fz)},true);
 async function loadFrozen(){
   try{S.fz=new Map((await api('/frozen')).map(x=>[x.id,x]));renderList();if(S.cur&&$('#ms'))drawMsgs();
-    if(/^#\/(u|friends|people|subs|c|news)(\/|$)/.test(location.hash))route()}catch(e){}}
+    if(/^#\/(u|friends|people|subs|c|news)(\/|$)/.test(location.hash))softRoute()}catch(e){}}
 function frozenNow(info){alert('Сообщение удалено автоматически, аккаунт заморожен.\n\n'+freezeText(info));logout()}
 async function showPenalties(uid,name){
   try{const l=await api('/penalties/'+uid);
@@ -620,6 +625,35 @@ document.addEventListener('click',e=>{
   const g=S.guide;if(b.dataset.gos){g.os=b.dataset.gos;g.br=BROWSERS[g.os][0]}else g.br=b.dataset.gbr;
   const box=b.closest('.guide');if(box)box.innerHTML=guideHtml()});
 
+/* ---------- тихие обновления без «морганий» ---------- */
+// список элементов обновляется точечно: меняются только те, что действительно изменились
+function patchList(el,parts){
+  const old=el._p;
+  if(old&&el.children.length===old.length){
+    if(parts.length===old.length){
+      let ch=false;
+      for(let i=0;i<parts.length;i++)if(parts[i]!==old[i]){ch=true;const t=document.createElement('div');t.innerHTML=parts[i];el.children[i].replaceWith(t.firstElementChild)}
+      el._p=parts;return ch}
+    if(parts.length>old.length&&old.every((p,i)=>p===parts[i])){el.insertAdjacentHTML('beforeend',parts.slice(old.length).join(''));el._p=parts;return true}
+  }
+  el.innerHTML=parts.join('');el._p=parts;return true}
+// страница не перерисовывается, если её содержимое не изменилось
+(()=>{const pg=$('#page'),d=Object.getOwnPropertyDescriptor(Element.prototype,'innerHTML');
+  Object.defineProperty(pg,'innerHTML',{configurable:true,get(){return d.get.call(this)},set(v){if(this._last===v)return;this._last=v;d.set.call(this,v)}})})();
+function softRoute(){
+  if(document.hidden){S.dirty=true;return}
+  const a=document.activeElement;if(a&&a.closest&&a.closest('#page')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return; // не мешаем, пока человек печатает
+  route()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.dirty){S.dirty=false;softRoute()}});
+async function refreshChat(){
+  const id=S.cur;if(!id)return;
+  try{const l=await api('/chats/'+id+'/messages'),keep=(S.msgs[id]||[]).filter(x=>x.tmp||x.failed);S.msgs[id]=l.concat(keep);S.more[id]=l.length>=50;if(S.cur===id)drawMsgs()}catch(e){}}
+// если вышла новая версия сайта, предлагаем обновить, но страницу сами не перезагружаем
+let VER=null;
+async function chkVer(){try{const d=await (await fetch('/api/version',{cache:'no-store'})).json();if(VER===null)VER=d.v;else if(d.v!==VER)showUpd()}catch(e){}}
+function showUpd(){if($('#upd'))return;const b=document.createElement('div');b.id='upd';b.innerHTML='Вышла новая версия сайта <a>Обновить</a>';b.querySelector('a').onclick=()=>location.reload();document.body.appendChild(b)}
+chkVer();setInterval(chkVer,300000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chkVer()});
+
 /* ---------- оформление, соединение, закрепление ---------- */
 function applyTheme(){
   const t=store.get('ari_theme')||'light',dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
@@ -655,7 +689,7 @@ $('#coinBtn').onclick=async()=>{await loadWallet();walletBox()};
 function toast(t){let e=$('#toast');if(!e){e=document.createElement('div');e.id='toast';document.body.appendChild(e)}e.textContent=t;e.className='show';clearTimeout(e._t);e._t=setTimeout(()=>{e.className=''},3000)}
 async function loadDecor(){
   try{S.dc=new Map((await api('/decor')).map(x=>[x.id,{e:x.emoji,b:x.badges||[]}]));setMe();renderList();if(S.cur&&$('#ms'))drawMsgs();
-    if(/^#\/(u|friends|people|subs|c|news)(\/|$)/.test(location.hash))route()}catch(e){}}
+    if(/^#\/(u|friends|people|subs|c|news)(\/|$)/.test(location.hash))softRoute()}catch(e){}}
 function emojiPicker(){
   if(!S.meta)return;
   const cur=(S.dc.get(S.me.id)||{}).e||'';
@@ -664,10 +698,11 @@ function emojiPicker(){
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-setemo]');if(!b)return;
   try{await api('/me/emoji',{emoji:b.dataset.setemo});$('#info').hidden=true;await loadDecor()}catch(x){alert(x.message)}});
 const giftOf=id=>(S.meta&&S.meta.gifts.find(g=>g.id===id))||{icon:'🎁',name:'Подарок'};
+const setHtml=(el,html)=>{if(el&&el._h!==html){el._h=html;el.innerHTML=html}};
 async function loadGifts(id){
   const box=$('#pGifts');if(!box)return;
   try{const d=await api('/gifts/'+id);if(!$('#pGifts'))return;S.giftItems=d.items;
-    $('#pGifts').innerHTML=`<div class="small" style="margin-bottom:4px"><span class="lnk" data-giftlist="${id}" style="color:var(--lk)">Подарки <b>${d.total}</b></span></div>`+(d.items.length?`<div class="giftrow">${d.items.slice(0,12).map(g=>`<span class="gi" data-giftview="${g.id}" title="${E(giftOf(g.gift).name)}">${giftOf(g.gift).icon}</span>`).join('')}</div>`:'<div class="small">Пока нет подарков</div>')}catch(e){}}
+    setHtml($('#pGifts'),`<div class="small" style="margin-bottom:4px"><span class="lnk" data-giftlist="${id}" style="color:var(--lk)">Подарки <b>${d.total}</b></span></div>`+(d.items.length?`<div class="giftrow">${d.items.slice(0,12).map(g=>`<span class="gi" data-giftview="${g.id}" title="${E(giftOf(g.gift).name)}">${giftOf(g.gift).icon}</span>`).join('')}</div>`:'<div class="small">Пока нет подарков</div>'))}catch(e){}}
 function giftLine(g){const gf=giftOf(g.gift);return `<div class="pen"><span style="font-size:24px">${gf.icon}</span> <b>${E(gf.name)}</b><div class="small">${g.from_id?'от <span class="lnk" data-uid="'+g.from_id+'" style="color:var(--lk)">'+E(g.from_name)+'</span>':'от анонима'} · ${dt(g.created_at)}${g.message?'<br><i>'+E(g.message)+'</i>':''}</div></div>`}
 function giftView(id){const g=(S.giftItems||[]).find(x=>x.id===id);if(g)infoBox('Подарок',giftLine(g))}
 function giftList(){infoBox('Подарки',(S.giftItems||[]).map(giftLine).join('')||'<div class="small">Пока нет подарков</div>')}
@@ -681,7 +716,7 @@ async function giftDialog(to,name){
   $('#gAnon').onchange=upd;
   $('#gWal').onclick=walletBox;
   $('#gSend').onclick=async()=>{$('#gSend').disabled=true;
-    try{const r=await api('/gifts/send',{to,gift:sel,message:$('#gMsg').value,anon:$('#gAnon').checked});if(S.wallet){S.wallet.coins=r.coins;coinUi()}loadWallet();$('#info').hidden=true;toast('Подарок отправлен 🎁');if(/^#\/u\//.test(location.hash))route()}
+    try{const r=await api('/gifts/send',{to,gift:sel,message:$('#gMsg').value,anon:$('#gAnon').checked});if(S.wallet){S.wallet.coins=r.coins;coinUi()}loadWallet();$('#info').hidden=true;toast('Подарок отправлен 🎁');if(/^#\/u\//.test(location.hash))softRoute()}
     catch(x){$('#gErr2').textContent=x.message;upd()}};
 }
 const rxHtml=m=>{const r=m.reactions||{},ks=Object.keys(r);
@@ -752,8 +787,8 @@ function connectWS(){
   if(!S.token)return;
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token='+encodeURIComponent(S.token));
   S.ws=ws;
-  ws.onopen=()=>{netBar(false);loadOnline();if(S.retry){S.retry=0;loadChats().then(()=>{if(S.cur){delete S.msgs[S.cur];openChat(S.cur)}}).catch(()=>{})}else S.retry=0};
-  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='wallet'){loadWallet()}else if(d.type==='read'){const c=S.chats.find(x=>x.id===d.chat_id);if(c&&d.user_id!==S.me.id){c.other_read=String(d.last);if(S.cur===d.chat_id)drawMsgs()}}else if(d.type==='decor'){loadDecor()}else if(d.type==='gift'){toast('Вам подарили подарок 🎁');if(/^#\/u\//.test(location.hash))route()}else if(d.type==='react'){applyReact(d.chat_id,d.id,d.reactions)}else if(d.type==='freeze'){loadFrozen()}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))route()}};
+  ws.onopen=()=>{netBar(false);loadOnline();if(S.retry){S.retry=0;loadChats().then(refreshChat).catch(()=>{});chkVer()}else S.retry=0};
+  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='message')addMsg(d.chat_id,d.message,false);else if(d.type==='chat')loadChats().catch(()=>{});else if(d.type==='edit')applyEdit(d.chat_id,d.message);else if(d.type==='delete')removeMsg(d.chat_id,d.id);else if(d.type==='presence'){S.onl[d.on?'add':'delete'](d.id);document.querySelectorAll('[data-ou="'+d.id+'"]').forEach(x=>x.classList.toggle('onl',d.on))}else if(d.type==='wallet'){loadWallet()}else if(d.type==='read'){const c=S.chats.find(x=>x.id===d.chat_id);if(c&&d.user_id!==S.me.id){c.other_read=String(d.last);if(S.cur===d.chat_id)drawMsgs()}}else if(d.type==='decor'){loadDecor()}else if(d.type==='gift'){toast('Вам подарили подарок 🎁');if(/^#\/u\//.test(location.hash))softRoute()}else if(d.type==='react'){applyReact(d.chat_id,d.id,d.reactions)}else if(d.type==='freeze'){loadFrozen()}else if(d.type==='typing'){S.typ[d.chat_id+':'+d.id]=Date.now()+4500;renderList();updTyp();setTimeout(()=>{renderList();updTyp()},4600)}else if(d.type==='friends'){frBadge();if(/^#\/(friends|u)(\/|$)/.test(location.hash))softRoute()}};
   ws.onclose=e=>{if(e&&e.code===4001)loadOnline();if(S.token){netBar(true);S.retry=Math.min((S.retry||500)*2,15000);setTimeout(connectWS,S.retry)}};
 }
 
@@ -787,7 +822,9 @@ function closeDrawer(){const d=$('#drawer');d.classList.remove('open');setTimeou
 function go(v){location.hash=v==='me'?'#/u/'+(S.me.username||S.me.id):'#/'+v}
 let rt=0;
 const isMine=ref=>!ref||ref===String(S.me.id)||(!!S.me.username&&ref.toLowerCase()===S.me.username.toLowerCase());
+const ld=(pg,my)=>{if(S.silentMy!==my)pg.innerHTML='<div class="card empty">Загрузка...</div>'};
 function route(){
+  const same=S.lastHash===location.hash;S.lastHash=location.hash;
   const h=location.hash.replace(/^#\/?/,'').split('/'),v=h[0]||'im';let ref='';try{ref=decodeURIComponent(h[1]||'')}catch(e){}
   const im=!['u','people','edit','friends','news','communities','c','cedit','subs','settings','admin','group'].includes(v);
   const key=im?'im':({people:'people',news:'news',communities:'communities',c:'communities',cedit:'communities',settings:'settings',admin:'admin',group:'im'})[v]||(v==='friends'?(isMine(ref)?'friends':''):v==='subs'?(isMine(ref)?'me':''):(v==='edit'||isMine(ref))?'me':'');
@@ -796,19 +833,19 @@ function route(){
   if(im){
     if(v==='chat'&&ref){history.replaceState(null,'','#/im');(S.chatsP||Promise.resolve()).then(()=>{if(S.chats.some(c=>c.id===+ref))openChat(+ref)})}
     return}
-  const my=++rt;
+  const my=++rt;S.silentMy=same?my:0;
   if(v==='people')showPeople(my);else if(v==='edit')showEdit(my);else if(v==='friends')showFriends(ref,my);
   else if(v==='news')showNews(my);else if(v==='communities')showCommunities(my);else if(v==='c')showCommunity(ref,my);
   else if(v==='cedit')showCommunityEdit(ref,my);else if(v==='subs')showSubs(ref,my);else if(v==='settings')showSettings(my);else if(v==='admin')showAdmin(my);else if(v==='group')showGroup(ref,my);else showProfile(ref||String(S.me.id),my);
 }
 async function frBadge(){try{const r=await api('/friends/requests');S.reqIn=r.incoming.length;document.querySelectorAll('.frb').forEach(e=>e.textContent=S.reqIn||'')}catch(e){}}
 async function showProfile(ref,my){
-  const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page');ld(pg,my);
   let p;try{p=await api('/profile/'+encodeURIComponent(ref))}catch(x){if(my===rt)pg.innerHTML='<div class="card empty">'+E(x.message)+'</div>';return}
   if(my!==rt)return;
   if(p.self){S.me.av=p.avatar_v;S.me.name=p.name;store.set('ari_me',JSON.stringify(S.me));setMe()}
   if(p.freeze)S.fz.set(p.id,p.freeze);const fzS=!!(p.freeze||S.fz.has(p.id));
-  if(p.username&&String(ref).toLowerCase()!==p.username.toLowerCase())history.replaceState(null,'','#/u/'+p.username);
+  if(p.username&&String(ref).toLowerCase()!==p.username.toLowerCase()){history.replaceState(null,'','#/u/'+p.username);S.lastHash=location.hash}
   const row=(k,v)=>v?`<div><i>${k}</i><span>${E(v)}</span></div>`:'';
   const bd=p.birthday?new Date(p.birthday+'T00:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):'';
   const seen=p.online?'online':(p.last_seen?'заходил(а) '+tm(p.last_seen):'был(а) недавно');
@@ -839,7 +876,7 @@ async function showProfile(ref,my){
 }
 const person=(x,acts)=>`<div class="urow" data-uid="${x.id}">${av(x.name,x.id,x.av)}<div class="grow"><b>${E(x.name)}${fzm(x.id)}</b>${x.username?` <span class="small">@${E(x.username)}</span>`:''}${x.status?`<div class="small">${E(x.status)}</div>`:''}</div>${acts||''}</div>`;
 async function showFriends(ref,my){
-  const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page');ld(pg,my);
   try{
     if(isMine(ref)){
       const [fl,rq]=await Promise.all([api('/friends?of='+S.me.id),api('/friends/requests')]);
@@ -899,7 +936,7 @@ $('#page').addEventListener('click',async e=>{
 $('#page').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&e.target.matches('.cmf textarea')){e.preventDefault();sendComment(e.target.closest('.post'))}});
 const fail=(pg,my,x)=>{if(my===rt)pg.innerHTML='<div class="card empty">'+E(x.message)+'</div>'};
 async function showNews(my){
-  const pg=$('#page'),mode=S.newsMode||'all';pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page'),mode=S.newsMode||'all';ld(pg,my);
   try{
     const posts=await api('/feed?scope='+mode);if(my!==rt)return;
     const none=mode==='fav'?'Здесь появятся записи сообществ, на которые вы подписаны. Найти сообщества можно во вкладке «Сообщества».':'Пока нет ни одной записи.';
@@ -908,7 +945,7 @@ async function showNews(my){
   }catch(x){fail(pg,my,x)}
 }
 async function showCommunities(my){
-  const pg=$('#page'),tab=S.ctab||'subs';pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page'),tab=S.ctab||'subs';ld(pg,my);
   try{
     const list=await api('/communities?scope='+tab);if(my!==rt)return;
     const draw=l=>l.map(crow).join('')||'<div class="empty">'+(tab==='subs'?'Вы пока ни на что не подписаны. Найдите сообщества во вкладке «Поиск».':tab==='owned'?'У вас пока нет своих сообществ.':'Ничего не найдено')+'</div>';
@@ -919,11 +956,11 @@ async function showCommunities(my){
   }catch(x){fail(pg,my,x)}
 }
 async function showCommunity(ref,my){
-  const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page');ld(pg,my);
   let c,posts;
   try{c=await api('/community/'+encodeURIComponent(ref));posts=await api('/community/'+c.id+'/posts')}catch(x){fail(pg,my,x);return}
   if(my!==rt)return;
-  if(c.username&&String(ref).toLowerCase()!==c.username.toLowerCase())history.replaceState(null,'','#/c/'+c.username);
+  if(c.username&&String(ref).toLowerCase()!==c.username.toLowerCase()){history.replaceState(null,'','#/c/'+c.username);S.lastHash=location.hash}
   const own=c.is_owner;
   const btns=own?`<button class="btn ghost" id="cEdit">Редактировать</button><button class="btn ghost" id="cPin">${c.pinned?'Открепить от страницы':'Прикрепить к странице'}</button>`:`<button class="btn${c.subscribed?' ghost':''}" id="cSub">${c.subscribed?'Отписаться':'Подписаться'}</button>`;
   pg.innerHTML=`<div class="pg"><div class="pg-l card"><div class="bigav" style="background:${COL[c.id%COL.length]}">${c.av?`<img src="/api/community-avatar/${c.id}?v=${c.av}" alt="">`:E(c.name.trim()[0].toUpperCase())}</div>${btns}</div><div class="pg-r card"><div class="pname">${E(c.name)}</div>${c.username?`<div class="small">@${E(c.username)}</div>`:''}${c.description?`<div class="pstatus" style="white-space:pre-wrap">${E(c.description)}</div>`:''}<div class="cnt"><span><b>${c.subscribers}</b><i>Подписчики</i></span></div><div class="small">Создатель: <span class="lnk" data-uid="${c.owner_id}" style="color:var(--lk)">${E(c.owner_name)}</span></div>${own?'<div style="margin-top:14px"><textarea class="inp" id="pText" rows="3" maxlength="4000" placeholder="Новая запись"></textarea><button class="btn" id="pPub" style="margin-top:8px">Опубликовать</button></div>':''}<div id="posts" style="margin-top:14px">${posts.map(x=>postHtml(x,own)).join('')||'<div class="empty">Записей пока нет</div>'}</div>${posts.length>=30?'<button class="btn ghost" id="pMore">Показать ещё</button>':''}</div></div>`;
@@ -961,7 +998,7 @@ async function showCommunityEdit(ref,my){
   }
 }
 async function showSubs(ref,my){
-  const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page');ld(pg,my);
   try{
     const p=await api('/profile/'+encodeURIComponent(isMine(ref)?String(S.me.id):ref)),l=await api('/subscriptions?of='+p.id);
     if(my!==rt)return;
@@ -981,7 +1018,7 @@ function jumpTo(id){
   const el=document.querySelector('#ms .m[data-mid="'+id+'"]');if(!el)return;
   el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1500)}
 async function showSettings(my){
-  const pg=$('#page');pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page');ld(pg,my);
   let st,bl,ps;
   try{[st,bl,ps]=await Promise.all([api('/me/settings'),api('/blocks'),pushState()])}catch(x){fail(pg,my,x);return}
   if(my!==rt)return;
@@ -1053,7 +1090,7 @@ async function showGroup(ref,my){
 /* ---------- модерация (только аккаунт с id 1) ---------- */
 async function admBadge(){try{const s=await api('/admin/summary');document.querySelectorAll('.adb').forEach(e=>e.textContent=(s.pending+s.appeals+s.reports)||'')}catch(e){}}
 async function showAdmin(my){
-  const pg=$('#page'),tab=S.atab||'punish';pg.innerHTML='<div class="card empty">Загрузка...</div>';
+  const pg=$('#page'),tab=S.atab||'punish';ld(pg,my);
   let sm;try{sm=await api('/admin/summary')}catch(x){fail(pg,my,x);return}
   if(my!==rt)return;
   document.querySelectorAll('.adb').forEach(e=>e.textContent=(sm.pending+sm.appeals+sm.reports)||'');
